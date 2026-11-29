@@ -101,7 +101,7 @@ class OrderService
             }
         }
 
-        return DB::transaction(function () use ($data, $obatsData, $totalHarga, $isMobile, $metodePembayaran): Order {
+        return DB::transaction(function () use ($data, $items, $obatsData, $totalHarga, $isMobile, $metodePembayaran): Order {
             $now = now();
 
             $order = Order::create([
@@ -254,11 +254,16 @@ class OrderService
     }
 
     /**
-     * Daftar order dengan filter opsional user_id, status, dan order_source (mobile|pos).
+     * Daftar order dengan filter opsional user_id, status, order_source (mobile|pos), dan search.
      */
-    public function getAllOrders($userId = null, $status = null, int $perPage = 15, ?string $orderSource = null)
-    {
-        $query = Order::with(['user', 'createdBy', 'items.obat', 'reservation']);
+    public function getAllOrders(
+        $userId = null,
+        $status = null,
+        int $perPage = 15,
+        ?string $orderSource = null,
+        ?string $search = null
+    ) {
+        $query = Order::with(['user', 'createdBy', 'items.obat', 'resep', 'reservation']);
 
         if ($userId) {
             $query->where('user_id', $userId);
@@ -270,7 +275,20 @@ class OrderService
             $query->where('order_source', $orderSource);
         }
 
-        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+        $keyword = trim((string) ($search ?? ''));
+        if ($keyword !== '') {
+            $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+            $pattern = '%' . $escaped . '%';
+
+            $query->where(function ($q) use ($operator, $pattern) {
+                $q->where('order_code', $operator, $pattern)
+                    ->orWhereHas('user', fn ($u) => $u->where('username', $operator, $pattern))
+                    ->orWhereHas('createdBy', fn ($u) => $u->where('username', $operator, $pattern));
+            });
+        }
+
+        return $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate($perPage);
     }
 
     public function getOrderById(int $orderId, $userId = null): Order

@@ -23,10 +23,12 @@ class BatchController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        $perPage = max(1, min(200, (int) ($request->query('per_page') ?? 15)));
+
         $batches = $this->stockService->getBatches(
             $request->query('obat_id') ? (int) $request->query('obat_id') : null,
             $request->query('search') ? (string) $request->query('search') : null,
-            (int) ($request->query('per_page') ?? 15)
+            $perPage
         );
 
         return $this->success([
@@ -75,7 +77,8 @@ class BatchController extends Controller
         $batch = $this->stockService->adjustBatch(
             $id,
             (int) $request->validated('jumlah_sisa'),
-            $request->user()?->id
+            $request->user()?->id,
+            $request->validated('keterangan')
         );
 
         if (!$batch) {
