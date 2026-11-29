@@ -1,19 +1,28 @@
-
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  MagnifyingGlassIcon,
   PlusIcon,
   MinusIcon,
   TrashIcon,
   CheckCircleIcon,
-  ExclamationCircleIcon,
-  XMarkIcon,
-} from "@heroicons/react/24/outline";
-
-import { useAuth } from "../hooks/useAuth";
-import { PageHeader } from "../components/PageHeader";
-import api from "../services/api";
-
+  BanknotesIcon,
+  QrCodeIcon,
+  ShoppingBagIcon,
+  BeakerIcon,
+  ShieldCheckIcon,
+  ReceiptPercentIcon,
+} from '@heroicons/react/24/outline';
+import { useAuth } from '../hooks/useAuth';
+import { PageHeader } from '../components/PageHeader';
+import { Panel } from '../components/Panel';
+import { SearchInput } from '../components/SearchInput';
+import { SelectInput, TextInput, CheckboxField } from '../components/FormField';
+import { Button } from '../components/Button';
+import { StatusBadge } from '../components/StatusBadge';
+import { Alert } from '../components/Alert';
+import { Modal } from '../components/Modal';
+import { EmptyState } from '../components/EmptyState';
+import { LoadingSpinner } from '../components/LoadingSpinner';
+import { getMedicines, createPosTransaction } from '../services/cashierService';
 import {
   getCart,
   addToCart,
@@ -21,199 +30,143 @@ import {
   removeFromCart,
   getCartTotal,
   clearCart,
-} from "../services/cartService";
+} from '../services/cartService';
+import { formatRupiah, getMedicineStockStatus } from '../utils/format';
 
-const formatRupiah = (value) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(Number(value) || 0);
+// Asset QRIS statis apotek belum tersedia di repository Web/src/assets maupun Web/public.
+// Isi path/import gambar QRIS resmi apotek di sini setelah asset disediakan pemilik proyek.
+const OFFICIAL_QRIS_ASSET_URL = null;
 
-const normalizeMedicine = (item) => ({
-  ...item,
-  id: item.id ?? item.obat_id,
-  nama: item.nama ?? item.name ?? "Obat tanpa nama",
-  harga: Number(item.harga ?? item.price ?? 0),
-  stok: Number(
-    item.stok ?? item.stok_total ?? item.stock ?? 0
-  ),
-  jenis:
-    item.jenis ??
-    item.kategori ??
-    item.category ??
-    "Obat",
-  foto: item.foto ?? item.image ?? null,
-});
+const QUICK_CASH_AMOUNTS = [20000, 50000, 100000, 200000];
 
 export default function Kasir() {
   const { user } = useAuth();
+
   const [medicines, setMedicines] = useState([]);
   const [cart, setCart] = useState(() => getCart());
+  const [search, setSearch] = useState('');
+  const [jenisFilter, setJenisFilter] = useState('');
 
-  const [search, setSearch] = useState("");
-  const [amountReceived, setAmountReceived] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [amountReceived, setAmountReceived] = useState('');
+  const [qrisConfirmed, setQrisConfirmed] = useState(false);
 
-  const [loadingMedicines, setLoadingMedicines] =
-    useState(true);
+  const [loadingMedicines, setLoadingMedicines] = useState(true);
+  const [loadingPayment, setLoadingPayment] = useState(false);
+  const [error, setError] = useState('');
+  const [successReceipt, setSuccessReceipt] = useState(null);
 
-  const [loadingPayment, setLoadingPayment] =
-    useState(false);
+  const loadMedicines = useCallback(async () => {
+    setLoadingMedicines(true);
+    try {
+      const items = await getMedicines({
+        search,
+        jenis: jenisFilter,
+      });
+      setMedicines(items);
+    } catch (err) {
+      setError(
+        err?.response?.data?.message ||
+          'Katalog obat belum dapat dimuat. Pastikan server backend berjalan.'
+      );
+    } finally {
+      setLoadingMedicines(false);
+    }
+  }, [search, jenisFilter]);
 
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState(null);
-
-  // Mengambil data obat dari backend
   useEffect(() => {
-    let active = true;
+    const timer = setTimeout(() => {
+      loadMedicines();
+    }, 250);
 
-    const loadMedicines = async () => {
-      try {
-        setLoadingMedicines(true);
+    return () => clearTimeout(timer);
+  }, [loadMedicines]);
 
-        const response = await api.get("/obat", {
-          params: { search },
-        });
+  const cartQtyByObatId = useMemo(() => {
+    const map = new Map();
+    cart.forEach((item) => {
+      map.set(String(item.obat_id), Number(item.qty || 0));
+    });
+    return map;
+  }, [cart]);
 
-        const raw = response.data?.data ?? response.data;
-
-        const rows = Array.isArray(raw)
-          ? raw
-          : raw?.data ?? [];
-
-        if (active) {
-          setMedicines(rows.map(normalizeMedicine));
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err.response?.data?.message ||
-              "Katalog obat belum dapat dimuat. Pastikan endpoint daftar obat tersedia."
-          );
-        }
-      } finally {
-        if (active) {
-          setLoadingMedicines(false);
-        }
-      }
-    };
-
-    loadMedicines();
-
-    return () => {
-      active = false;
-    };
-  }, [search]);
-
-  // Pencarian obat
-  const filteredMedicines = useMemo(() => {
-    const keyword = search.trim().toLowerCase();
-
-    if (!keyword) return medicines;
-
-    return medicines.filter((medicine) =>
-      medicine.nama.toLowerCase().includes(keyword)
-    );
-  }, [medicines, search]);
-
-  // Perhitungan transaksi
-  const total = useMemo(
-    () => getCartTotal(cart),
+  const total = useMemo(() => getCartTotal(cart), [cart]);
+  const totalItems = useMemo(
+    () => cart.reduce((sum, item) => sum + Number(item.qty || 0), 0),
+    [cart]
+  );
+  const hasHardMedicine = useMemo(
+    () => cart.some((item) => String(item.jenis || '').toLowerCase() === 'keras'),
     [cart]
   );
 
-  const totalItems = cart.reduce(
-    (sum, item) => sum + Number(item.qty || 0),
-    0
-  );
-
   const received = Number(amountReceived) || 0;
-
   const change = Math.max(0, received - total);
+  const cashPaymentEnough = total > 0 && received >= total;
 
-  const paymentEnough =
-    total > 0 && received >= total;
+  const canSubmit =
+    !loadingPayment &&
+    cart.length > 0 &&
+    (paymentMethod === 'cash' ? cashPaymentEnough : qrisConfirmed);
 
-  const refreshCart = () => {
-    setCart(getCart());
-  };
+  const refreshCart = () => setCart(getCart());
 
-  // Menambahkan obat ke keranjang
-  const handleAddMedicine = (medicine) => {
-    setError("");
-
-    try {
-      if (!medicine.id) {
-        throw new Error("ID obat tidak ditemukan.");
-      }
-
-      if (medicine.stok < 1) {
-        throw new Error("Stok obat sedang kosong.");
-      }
-
-      addToCart(medicine, 1);
-
-      refreshCart();
-    } catch (err) {
-      setError(
-        err.message ||
-          "Obat gagal ditambahkan ke keranjang."
-      );
+  const handleSelectMethod = (method) => {
+    setPaymentMethod(method);
+    setError('');
+    if (method === 'cash') {
+      setQrisConfirmed(false);
+    } else {
+      setAmountReceived('');
     }
   };
 
-  // Mengubah jumlah obat
-  const handleQuantity = (id, qty) => {
-    const item = cart.find(
-      (row) => String(row.obat_id) === String(id)
-    );
+  const handleAddMedicine = (medicine) => {
+    setError('');
+    try {
+      if (!medicine.id) throw new Error('ID obat tidak ditemukan.');
+      if (medicine.stok < 1) throw new Error('Stok obat sedang habis.');
+      addToCart(medicine, 1);
+      refreshCart();
+    } catch (err) {
+      setError(err.message || 'Obat gagal ditambahkan ke keranjang.');
+    }
+  };
 
+  const handleQuantity = (id, qty) => {
+    const item = cart.find((row) => String(row.obat_id) === String(id));
     if (!item || qty < 1) return;
 
     if (qty > Number(item.stok)) {
-      setError(
-        "Jumlah obat melebihi stok yang tersedia."
-      );
+      setError(`Jumlah melebihi stok tersedia (${item.stok}).`);
       return;
     }
 
     updateCartQuantity(id, qty);
-
     refreshCart();
-    setError("");
+    setError('');
   };
 
-  // Menghapus obat dari keranjang
   const handleRemove = (id) => {
     removeFromCart(id);
-
     refreshCart();
+    setError('');
   };
 
-  // Proses pembayaran
+  const handleClearCart = () => {
+    clearCart();
+    setCart([]);
+    setAmountReceived('');
+    setQrisConfirmed(false);
+    setError('');
+  };
+
   const handlePayment = async (event) => {
     event.preventDefault();
-
-    setError("");
+    setError('');
 
     if (cart.length === 0) {
-      setError(
-        "Keranjang masih kosong. Pilih obat terlebih dahulu."
-      );
-      return;
-    }
-
-    if (!amountReceived || received <= 0) {
-      setError(
-        "Masukkan nominal uang yang diterima."
-      );
-      return;
-    }
-
-    if (received < total) {
-      setError(
-        "Uang yang diterima belum mencukupi total pembayaran."
-      );
+      setError('Keranjang masih kosong. Pilih obat terlebih dahulu.');
       return;
     }
 
@@ -223,68 +176,71 @@ export default function Kasir() {
         Number(item.qty) < 1 ||
         Number(item.qty) > Number(item.stok)
     );
-
     if (invalidItem) {
-      setError(
-        "Periksa kembali jumlah dan stok obat di keranjang."
-      );
+      setError('Periksa kembali jumlah dan stok obat di keranjang.');
       return;
     }
 
+    if (paymentMethod === 'cash') {
+      if (!amountReceived || received <= 0) {
+        setError('Masukkan nominal uang tunai yang diterima.');
+        return;
+      }
+      if (received < total) {
+        setError('Uang yang diterima belum mencukupi total pembayaran.');
+        return;
+      }
+    } else if (!qrisConfirmed) {
+      setError('Konfirmasi terlebih dahulu bahwa dana QRIS telah diterima di akun merchant.');
+      return;
+    }
+
+    const snapshotItems = cart.map((item) => ({
+      nama: item.nama,
+      qty: Number(item.qty),
+      harga: Number(item.harga),
+      subtotal: Number(item.harga) * Number(item.qty),
+    }));
+
+    const payload = {
+      items: cart.map((item) => ({
+        obat_id: Number(item.obat_id),
+        qty: Number(item.qty),
+      })),
+      metode_pembayaran: paymentMethod,
+      ...(paymentMethod === 'cash'
+        ? { uang_diterima: received }
+        : { payment_confirmed: true }),
+    };
+
     try {
       setLoadingPayment(true);
+      const result = await createPosTransaction(payload);
 
-      const response = await api.post(
-        "/kasir/transaksi",
-        {
-          items: cart.map((item) => ({
-            obat_id: Number(item.obat_id),
-            qty: Number(item.qty),
-          })),
-          metode_pembayaran: "cash",
-          uang_diterima: received,
-        }
-      );
-
-      const data =
-        response.data?.data ??
-        response.data?.transaction ??
-        response.data;
-
-      setSuccess({
-        code:
-          data?.order_code ??
-          data?.transaction_code ??
-          data?.id ??
-          "-",
-
-        total: Number(
-          data?.total_harga ?? data?.total ?? total
-        ),
-
-        received: Number(data?.uang_diterima ?? received),
-
-        change: Number(
-          data?.change ?? data?.kembalian ?? change
-        ),
+      setSuccessReceipt({
+        code: result.order_code,
+        metode: result.metode_pembayaran,
+        total: result.total_harga || total,
+        received: paymentMethod === 'cash' ? (result.uang_diterima ?? received) : null,
+        change: paymentMethod === 'cash' ? (result.kembalian ?? change) : null,
+        items: snapshotItems,
       });
 
       clearCart();
-
       setCart([]);
-      setAmountReceived("");
+      setAmountReceived('');
+      setQrisConfirmed(false);
+      await loadMedicines();
     } catch (err) {
-      const validationErrors =
-        err.response?.data?.errors;
-
+      const validationErrors = err?.response?.data?.errors;
       const firstValidationError = validationErrors
         ? Object.values(validationErrors).flat()[0]
         : null;
 
       setError(
         firstValidationError ||
-          err.response?.data?.message ||
-          "Transaksi gagal disimpan. Periksa kembali koneksi dan endpoint kasir."
+          err?.response?.data?.message ||
+          'Transaksi POS gagal disimpan. Periksa koneksi dan ketersediaan stok.'
       );
     } finally {
       setLoadingPayment(false);
@@ -292,341 +248,488 @@ export default function Kasir() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] w-full text-mediva-text">
+    <div className="space-y-6">
       <PageHeader
-        title="Kasir Offline"
-        subtitle="Penjualan langsung di Apotik"
+        title="Kasir POS"
+        subtitle="Penjualan langsung di apotek (Tunai & QRIS Manual)"
         role={user?.role}
       />
 
-      {/* PESAN ERROR */}
       {error && (
-        <div className="mb-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
-          <ExclamationCircleIcon
-            className="mt-0.5 h-5 w-5 shrink-0"
-            aria-hidden="true"
-          />
-
-          <span className="flex-1">{error}</span>
-
-          <button
-            type="button"
-            onClick={() => setError("")}
-            aria-label="Tutup pesan"
-          >
-            <XMarkIcon className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+        <Alert variant="error" onDismiss={() => setError('')}>
+          {error}
+        </Alert>
       )}
 
-      <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_348px]">
-
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_390px]">
         {/* KATALOG OBAT */}
-        <section className="min-h-[643px] rounded-[22px] border-2 border-[#66baff] bg-white p-5 sm:p-[21px]">
-
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-
-            <h2 className="text-lg font-semibold text-[#123665]">
-              Katalog Obat
-            </h2>
-
-            {/* PENCARIAN */}
-            <div className="relative w-full sm:w-40">
-              <MagnifyingGlassIcon
-                className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#6793c4]"
-                aria-hidden="true"
-              />
-
-              <input
-                type="search"
+        <Panel
+          title="Katalog Obat"
+          subtitle="Klik produk untuk menambahkan langsung ke keranjang transaksi"
+          action={
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <SearchInput
                 value={search}
-                onChange={(event) =>
-                  setSearch(event.target.value)
-                }
+                onChange={setSearch}
                 placeholder="Cari nama obat..."
-                className="h-9 w-full rounded-xl border border-[#66baff] bg-white pl-8 pr-3 text-[11px] text-[#123665] outline-none placeholder:text-[#7b9bc2] focus:ring-2 focus:ring-[#66baff]/30"
+                className="w-full sm:w-56"
               />
+              <SelectInput
+                aria-label="Filter jenis obat"
+                value={jenisFilter}
+                onChange={(e) => setJenisFilter(e.target.value)}
+                className="h-10 w-full py-0 sm:w-36"
+              >
+                <option value="">Semua Jenis</option>
+                <option value="biasa">Obat Biasa</option>
+                <option value="keras">Obat Keras</option>
+              </SelectInput>
             </div>
-          </div>
-
-          {/* DAFTAR OBAT */}
+          }
+        >
           {loadingMedicines ? (
-            <div className="py-16 text-center text-sm text-[#6482a8]">
-              Memuat katalog obat...
+            <div className="flex flex-col items-center justify-center gap-3 py-16 text-sm text-mediva-muted">
+              <LoadingSpinner size="lg" className="text-mediva-primary" />
+              <span>Memuat katalog obat...</span>
             </div>
-          ) : filteredMedicines.length === 0 ? (
-            <div className="py-16 text-center text-sm text-[#6482a8]">
-              {medicines.length === 0
-                ? "Belum ada data obat yang dapat ditampilkan."
-                : "Obat tidak ditemukan."}
-            </div>
+          ) : medicines.length === 0 ? (
+            <EmptyState
+              icon={BeakerIcon}
+              message="Obat tidak ditemukan."
+              description="Coba kata kunci lain atau pastikan obat aktif tersedia di katalog."
+            />
           ) : (
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+              {medicines.map((medicine) => {
+                const stockStatus = getMedicineStockStatus(medicine);
+                const qtyInCart = cartQtyByObatId.get(String(medicine.id)) || 0;
+                const isOutOfStock = medicine.stok < 1;
 
-              {filteredMedicines.map((medicine) => (
-                <button
-                  type="button"
-                  key={medicine.id}
-                  onClick={() =>
-                    handleAddMedicine(medicine)
-                  }
-                  disabled={medicine.stok < 1}
-                  className="group min-h-[139px] rounded-[15px] border border-[#66baff] bg-white p-[15px] text-left transition hover:border-[#238fe8] hover:bg-[#f7fbff] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {medicine.foto ? (
-                    <img
-                      src={medicine.foto}
-                      alt={medicine.nama}
-                      className="mb-3 h-9 w-9 rounded-[10px] object-cover"
-                    />
-                  ) : (
-                    <span className="mb-3 flex h-9 w-9 items-center justify-center rounded-[10px] bg-[#e4f3ff] text-[#238fe8]">
-                      <PlusIcon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                  )}
+                return (
+                  <button
+                    type="button"
+                    key={medicine.id}
+                    onClick={() => handleAddMedicine(medicine)}
+                    disabled={isOutOfStock}
+                    className={`group relative flex flex-col justify-between rounded-mediva-md border p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mediva-primary disabled:cursor-not-allowed disabled:opacity-55 ${
+                      qtyInCart > 0
+                        ? 'border-mediva-primary bg-mediva-page/55 shadow-sm'
+                        : 'border-mediva-border-soft bg-white hover:border-mediva-border hover:bg-mediva-page/30'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      {medicine.foto ? (
+                        <img
+                          src={medicine.foto}
+                          alt={medicine.nama}
+                          className="h-10 w-10 rounded-mediva-sm border border-mediva-border-soft object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-10 w-10 items-center justify-center rounded-mediva-sm bg-mediva-chip text-mediva-primary transition-colors group-hover:bg-mediva-primary group-hover:text-white">
+                          <PlusIcon className="h-5 w-5" aria-hidden="true" />
+                        </span>
+                      )}
 
-                  <span className="block truncate text-[13px] font-semibold text-[#123665]">
-                    {medicine.nama}
-                  </span>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {qtyInCart > 0 && (
+                          <span className="rounded-mediva-xs bg-mediva-primary px-2 py-0.5 text-[11px] font-bold text-white">
+                            {qtyInCart} di keranjang
+                          </span>
+                        )}
+                        {medicine.jenis === 'keras' && (
+                          <StatusBadge status="keras" label="Keras" showDot={false} />
+                        )}
+                      </div>
+                    </div>
 
-                  <span className="mt-1 block text-[13px] font-medium text-[#25ad4b]">
-                    {formatRupiah(medicine.harga)}
-                  </span>
+                    <div className="mt-3 min-w-0">
+                      <p className="truncate text-sm font-semibold text-mediva-text">
+                        {medicine.nama}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-mediva-muted">
+                        {medicine.kategori}
+                      </p>
+                    </div>
 
-                  <span className="mt-1 block text-[10px] text-[#7893b4]">
-                    Stok: {medicine.stok}
-                  </span>
-                </button>
-              ))}
-
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-mediva-border-soft/70 pt-2.5">
+                      <span className="text-sm font-bold text-mediva-primary">
+                        {formatRupiah(medicine.harga)}
+                      </span>
+                      <span
+                        className={`text-xs font-semibold ${
+                          stockStatus === 'Habis'
+                            ? 'text-mediva-danger-text'
+                            : stockStatus === 'Menipis'
+                              ? 'text-mediva-warning-text'
+                              : 'text-mediva-muted'
+                        }`}
+                      >
+                        Stok: {medicine.stok}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
-        </section>
+        </Panel>
 
-        {/* KERANJANG DAN PEMBAYARAN */}
-        <form
-          onSubmit={handlePayment}
-          className="flex min-h-[643px] flex-col rounded-[22px] border-2 border-[#66baff] bg-white p-5"
+        {/* KERANJANG & PEMBAYARAN SATU HALAMAN */}
+        <Panel
+          title="Keranjang & Pembayaran"
+          subtitle={
+            totalItems > 0
+              ? `${totalItems} item dipilih untuk transaksi ini`
+              : 'Belum ada item dipilih'
+          }
+          action={
+            cart.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={handleClearCart}>
+                Kosongkan
+              </Button>
+            )
+          }
+          className="lg:sticky lg:top-6"
         >
+          <form onSubmit={handlePayment} className="space-y-4">
+            {hasHardMedicine && (
+              <Alert variant="warning" title="Pemeriksaan Resep Fisik">
+                Keranjang mengandung obat keras. Pastikan staf telah memeriksa resep
+                fisik pelanggan secara langsung (tidak perlu upload resep pada POS).
+              </Alert>
+            )}
 
-          <h2 className="mb-4 text-base font-semibold text-[#123665]">
-            Keranjang
-          </h2>
-
-          {/* DAFTAR ITEM KERANJANG */}
-          <div className="min-h-[280px] flex-1 space-y-3 overflow-y-auto pr-1">
-
-            {cart.length === 0 ? (
-              <div className="flex min-h-[270px] items-center justify-center text-xs text-[#6482a8]">
-                Keranjang Kosong
-              </div>
-            ) : (
-              cart.map((item) => (
-                <div
-                  key={item.obat_id}
-                  className="border-b border-[#e7f1fa] pb-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[#123665]">
-                        {item.nama}
-                      </p>
-
-                      <p className="mt-1 text-[11px] text-[#6b87a9]">
-                        {formatRupiah(item.harga)} / item
-                      </p>
+            {/* DAFTAR ITEM KERANJANG */}
+            <div className="max-h-[280px] space-y-2.5 overflow-y-auto pr-1">
+              {cart.length === 0 ? (
+                <EmptyState
+                  icon={ShoppingBagIcon}
+                  message="Keranjang masih kosong"
+                  description="Pilih obat di sebelah kiri untuk memulai transaksi."
+                />
+              ) : (
+                cart.map((item) => (
+                  <div
+                    key={item.obat_id}
+                    className="rounded-mediva-md border border-mediva-border-soft bg-mediva-page/30 p-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-mediva-text sm:text-sm">
+                          {item.nama}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-mediva-muted">
+                          {formatRupiah(item.harga)} / item · Stok: {item.stok}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemove(item.obat_id)}
+                        aria-label={`Hapus ${item.nama}`}
+                        className="rounded-mediva-xs p-1 text-red-600 transition-colors hover:bg-mediva-danger-bg"
+                      >
+                        <TrashIcon className="h-4 w-4" aria-hidden="true" />
+                      </button>
                     </div>
 
+                    <div className="mt-2.5 flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleQuantity(item.obat_id, item.qty - 1)}
+                          disabled={item.qty <= 1}
+                          aria-label={`Kurangi jumlah ${item.nama}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-mediva-xs border border-mediva-border bg-white text-mediva-primary transition-colors hover:bg-mediva-chip disabled:opacity-40"
+                        >
+                          <MinusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <span className="min-w-[28px] text-center text-xs font-bold text-mediva-text">
+                          {item.qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleQuantity(item.obat_id, item.qty + 1)}
+                          disabled={item.qty >= item.stok}
+                          aria-label={`Tambah jumlah ${item.nama}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-mediva-xs border border-mediva-border bg-white text-mediva-primary transition-colors hover:bg-mediva-chip disabled:opacity-40"
+                        >
+                          <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <span className="text-xs font-bold text-mediva-text sm:text-sm">
+                        {formatRupiah(item.harga * item.qty)}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* RINGKASAN TOTAL */}
+            <div className="rounded-mediva-md border border-mediva-border-soft bg-mediva-page/70 p-3.5">
+              <div className="flex items-center justify-between text-xs text-mediva-muted">
+                <span>Total Item</span>
+                <span className="font-semibold text-mediva-text">{totalItems} item</span>
+              </div>
+              <div className="mt-2 flex items-center justify-between border-t border-mediva-border-soft pt-2">
+                <span className="text-sm font-semibold text-mediva-text">Total Pembayaran</span>
+                <span className="text-lg font-bold text-mediva-primary">
+                  {formatRupiah(total)}
+                </span>
+              </div>
+            </div>
+
+            {/* PILIHAN METODE PEMBAYARAN POS: TUNAI ATAU QRIS MANUAL */}
+            <div>
+              <p className="mb-2 text-xs font-semibold text-mediva-text">
+                Metode Pembayaran POS
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleSelectMethod('cash')}
+                  className={`flex items-center justify-center gap-2 rounded-mediva-sm border px-3 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mediva-primary ${
+                    paymentMethod === 'cash'
+                      ? 'border-mediva-primary bg-mediva-primary text-white shadow-sm'
+                      : 'border-mediva-border-soft bg-white text-mediva-text hover:border-mediva-border hover:bg-mediva-page/50'
+                  }`}
+                >
+                  <BanknotesIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Tunai</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectMethod('qris')}
+                  className={`flex items-center justify-center gap-2 rounded-mediva-sm border px-3 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mediva-primary ${
+                    paymentMethod === 'qris'
+                      ? 'border-mediva-primary bg-mediva-primary text-white shadow-sm'
+                      : 'border-mediva-border-soft bg-white text-mediva-text hover:border-mediva-border hover:bg-mediva-page/50'
+                  }`}
+                >
+                  <QrCodeIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>QRIS Manual</span>
+                </button>
+              </div>
+            </div>
+
+            {/* FORM PEMBAYARAN TUNAI */}
+            {paymentMethod === 'cash' ? (
+              <div className="space-y-3 rounded-mediva-md border border-mediva-border-soft bg-white p-3.5">
+                <div>
+                  <label
+                    htmlFor="cashReceived"
+                    className="mb-1.5 block text-xs font-semibold text-mediva-text"
+                  >
+                    Uang Diterima (Rp)
+                  </label>
+                  <TextInput
+                    id="cashReceived"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={amountReceived}
+                    onChange={(event) => setAmountReceived(event.target.value)}
+                    placeholder="Masukkan nominal uang tunai"
+                  />
+                </div>
+
+                {total > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
-                      onClick={() =>
-                        handleRemove(item.obat_id)
-                      }
-                      className="text-red-500 hover:text-red-700"
-                      aria-label={`Hapus ${item.nama}`}
+                      onClick={() => setAmountReceived(String(total))}
+                      className="rounded-mediva-xs border border-mediva-primary bg-mediva-chip px-2.5 py-1 text-[11px] font-semibold text-mediva-primary transition-colors hover:bg-mediva-primary hover:text-white"
                     >
-                      <TrashIcon className="h-4 w-4" aria-hidden="true" />
+                      Uang Pas
                     </button>
-                  </div>
-
-                  <div className="mt-2 flex items-center justify-between">
-
-                    {/* KONTROL JUMLAH */}
-                    <div className="flex items-center gap-2">
-
+                    {QUICK_CASH_AMOUNTS.map((val) => (
                       <button
+                        key={val}
                         type="button"
-                        onClick={() =>
-                          handleQuantity(
-                            item.obat_id,
-                            item.qty - 1
-                          )
-                        }
-                        disabled={item.qty <= 1}
-                        className="rounded-md border border-[#b9dcf8] p-1 text-[#176bc1] disabled:opacity-40"
+                        onClick={() => setAmountReceived(String(val))}
+                        className="rounded-mediva-xs border border-mediva-border-soft bg-white px-2.5 py-1 text-[11px] font-medium text-mediva-text transition-colors hover:border-mediva-border hover:bg-mediva-page"
                       >
-                        <MinusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                        {formatRupiah(val)}
                       </button>
-
-                      <span className="min-w-5 text-center text-xs font-semibold">
-                        {item.qty}
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleQuantity(
-                            item.obat_id,
-                            item.qty + 1
-                          )
-                        }
-                        disabled={item.qty >= item.stok}
-                        className="rounded-md border border-[#b9dcf8] p-1 text-[#176bc1] disabled:opacity-40"
-                      >
-                        <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-
-                    </div>
-
-                    <span className="text-xs font-semibold text-[#123665]">
-                      {formatRupiah(
-                        item.harga * item.qty
-                      )}
-                    </span>
+                    ))}
                   </div>
+                )}
+
+                {amountReceived && received < total && (
+                  <p className="text-xs font-medium text-mediva-danger-text">
+                    Uang kurang {formatRupiah(total - received)}
+                  </p>
+                )}
+
+                {amountReceived && cashPaymentEnough && (
+                  <div className="flex items-center justify-between rounded-mediva-sm bg-mediva-success-bg/70 px-3 py-2 text-xs font-semibold text-mediva-success-text">
+                    <span>Kembalian</span>
+                    <span className="text-sm font-bold">{formatRupiah(change)}</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* ALUR PEMBAYARAN QRIS MANUAL STATIS */
+              <div className="space-y-3 rounded-mediva-md border border-mediva-border-soft bg-white p-3.5">
+                <div className="flex items-center justify-between rounded-mediva-sm bg-mediva-chip px-3 py-2">
+                  <span className="text-xs font-medium text-mediva-muted">
+                    Nominal Transfer QRIS
+                  </span>
+                  <span className="text-sm font-bold text-mediva-primary">
+                    {formatRupiah(total)}
+                  </span>
                 </div>
-              ))
-            )}
-          </div>
 
-          {/* TOTAL DAN PEMBAYARAN */}
-          <div className="mt-4 border-t border-[#66baff] pt-4">
+                {/* Slot Gambar QRIS Statis Apotek */}
+                <div className="flex flex-col items-center justify-center rounded-mediva-md border-2 border-dashed border-mediva-border bg-mediva-page/40 p-4 text-center">
+                  {OFFICIAL_QRIS_ASSET_URL ? (
+                    <img
+                      src={OFFICIAL_QRIS_ASSET_URL}
+                      alt="QRIS Statis Apotek Mediva"
+                      className="max-h-52 w-auto rounded-mediva-sm object-contain"
+                    />
+                  ) : (
+                    <>
+                      <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-mediva-md bg-white text-mediva-primary shadow-sm">
+                        <QrCodeIcon className="h-7 w-7" aria-hidden="true" />
+                      </div>
+                      <p className="text-xs font-semibold text-mediva-text">
+                        Slot Gambar QRIS Statis Apotek
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-mediva-muted">
+                        Asset gambar QRIS resmi apotek belum tersedia di repository.
+                        Tunjukkan QRIS fisik apotek kepada pelanggan dan masukkan asset
+                        asli setelah tersedia.
+                      </p>
+                    </>
+                  )}
+                </div>
 
-            <div className="mb-3 flex items-center justify-between text-sm font-semibold text-[#123665]">
-              <span>
-                Total
-                {totalItems > 0 &&
-                  ` (${totalItems} item)`}
-              </span>
+                <ol className="list-inside list-decimal space-y-1 text-[11px] leading-relaxed text-mediva-muted">
+                  <li>Pelanggan memindai QRIS statis milik apotek.</li>
+                  <li>Pelanggan memasukkan nominal tepat sebesar {formatRupiah(total)}.</li>
+                  <li>Staf memeriksa dana masuk pada aplikasi merchant QRIS apotek.</li>
+                </ol>
 
-              <span className="text-[#0875dc]">
-                {formatRupiah(total)}
-              </span>
-            </div>
-
-            <label
-              htmlFor="cashReceived"
-              className="mb-1.5 block text-[11px] text-[#6482a8]"
-            >
-              Uang Diterima (Rp)
-            </label>
-
-            <input
-              id="cashReceived"
-              type="number"
-              min="1"
-              step="1"
-              value={amountReceived}
-              onChange={(event) =>
-                setAmountReceived(event.target.value)
-              }
-              placeholder=""
-              className="h-10 w-full rounded-[11px] border-2 border-[#66baff] px-3 text-sm outline-none focus:ring-2 focus:ring-[#66baff]/30"
-            />
-
-            {amountReceived && received < total && (
-              <p className="mt-1 text-[10px] text-red-500">
-                Uang kurang{" "}
-                {formatRupiah(total - received)}
-              </p>
+                <CheckboxField
+                  checked={qrisConfirmed}
+                  onChange={(e) => setQrisConfirmed(e.target.checked)}
+                  label="Pembayaran QRIS telah diterima"
+                  description="Centang hanya setelah staf memverifikasi dana masuk di aplikasi merchant."
+                />
+              </div>
             )}
 
-            {amountReceived && paymentEnough && (
-              <p className="mt-1 text-[10px] text-green-600">
-                Kembalian: {formatRupiah(change)}
-              </p>
-            )}
-
-            <button
+            <Button
               type="submit"
-              disabled={
-                loadingPayment ||
-                cart.length === 0 ||
-                !paymentEnough
-              }
-              className="mt-3 h-11 w-full rounded-[11px] bg-[#42a5f5] text-xs font-semibold text-white transition hover:bg-[#1976d2] disabled:cursor-not-allowed disabled:opacity-50"
+              size="lg"
+              className="w-full"
+              disabled={!canSubmit}
+              loading={loadingPayment}
             >
-              {loadingPayment
-                ? "Memproses..."
-                : "Bayar Sekarang"}
-            </button>
-
-          </div>
-        </form>
+              {paymentMethod === 'cash' ? (
+                <>
+                  <BanknotesIcon className="h-5 w-5" aria-hidden="true" />
+                  <span>Bayar Tunai Sekarang</span>
+                </>
+              ) : (
+                <>
+                  <ShieldCheckIcon className="h-5 w-5" aria-hidden="true" />
+                  <span>Konfirmasi Pembayaran QRIS</span>
+                </>
+              )}
+            </Button>
+          </form>
+        </Panel>
       </div>
 
-      {/* MODAL TRANSAKSI BERHASIL */}
-      {success && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#123665]/40 p-4">
-
-          <div className="w-full max-w-sm rounded-2xl bg-white p-7 text-center shadow-xl">
-
-            <CheckCircleIcon
-              className="mx-auto mb-3 h-14 w-14 text-green-500"
-              aria-hidden="true"
-            />
-
-            <h2 className="text-xl font-bold text-[#123665]">
-              Transaksi Berhasil!
-            </h2>
-
-            <p className="mt-1 text-sm text-[#6482a8]">
-              Transaksi berhasil disimpan.
-            </p>
-
-            <div className="my-5 space-y-3 rounded-xl bg-[#f1f8ff] p-4 text-left text-sm">
-
-              <div className="flex justify-between gap-3">
-                <span>Kode Transaksi</span>
-                <strong>{success.code}</strong>
-              </div>
-
-              <div className="flex justify-between">
-                <span>Total</span>
-                <strong>
-                  {formatRupiah(success.total)}
-                </strong>
-              </div>
-
-              <div className="flex justify-between">
-                <span>Uang Diterima</span>
-                <strong>
-                  {formatRupiah(success.received)}
-                </strong>
-              </div>
-
-              <div className="flex justify-between border-t border-[#d8eafa] pt-3">
-                <span>Kembalian</span>
-                <strong className="text-green-600">
-                  {formatRupiah(success.change)}
-                </strong>
-              </div>
-
+      {/* MODAL RINGKASAN TRANSAKSI BERHASIL */}
+      <Modal
+        isOpen={Boolean(successReceipt)}
+        onClose={() => setSuccessReceipt(null)}
+        size="md"
+        hideCloseButton
+      >
+        {successReceipt && (
+          <div className="text-center">
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-mediva-success-bg text-mediva-success-text">
+              <CheckCircleIcon className="h-8 w-8" aria-hidden="true" />
             </div>
 
-            <button
-              type="button"
-              onClick={() => setSuccess(null)}
-              className="w-full rounded-xl bg-[#42a5f5] py-3 text-sm font-semibold text-white hover:bg-[#1976d2]"
+            <h3 className="text-lg font-bold text-mediva-text">Transaksi Berhasil!</h3>
+            <p className="mt-1 text-xs text-mediva-muted">
+              Stok obat telah dikurangi secara atomik (FEFO) dan transaksi tercatat di riwayat POS.
+            </p>
+
+            <div className="my-5 space-y-3 rounded-mediva-md border border-mediva-border-soft bg-mediva-page/60 p-4 text-left text-xs sm:text-sm">
+              <div className="flex items-center justify-between gap-2 border-b border-mediva-border-soft pb-2.5">
+                <span className="flex items-center gap-1.5 font-semibold text-mediva-text">
+                  <ReceiptPercentIcon className="h-4 w-4 text-mediva-primary" aria-hidden="true" />
+                  Ringkasan Struk
+                </span>
+                <span className="font-mono text-xs font-bold text-mediva-primary">
+                  {successReceipt.code}
+                </span>
+              </div>
+
+              <div className="flex justify-between">
+                <span className="text-mediva-muted">Metode Pembayaran</span>
+                <strong className="text-mediva-text">
+                  {successReceipt.metode === 'qris' ? 'QRIS Manual' : 'Tunai'}
+                </strong>
+              </div>
+
+              {successReceipt.items.length > 0 && (
+                <div className="space-y-1.5 border-y border-mediva-border-soft py-2.5 text-xs">
+                  {successReceipt.items.map((item, idx) => (
+                    <div key={idx} className="flex justify-between gap-3">
+                      <span className="truncate text-mediva-text">
+                        {item.qty}× {item.nama}
+                      </span>
+                      <span className="shrink-0 font-medium text-mediva-text">
+                        {formatRupiah(item.subtotal)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex justify-between">
+                <span className="text-mediva-muted">Total Pembayaran</span>
+                <strong className="text-mediva-primary">
+                  {formatRupiah(successReceipt.total)}
+                </strong>
+              </div>
+
+              {successReceipt.metode === 'cash' && (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-mediva-muted">Uang Diterima</span>
+                    <strong className="text-mediva-text">
+                      {formatRupiah(successReceipt.received)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between border-t border-mediva-border-soft pt-2.5">
+                    <span className="font-semibold text-mediva-text">Kembalian</span>
+                    <strong className="text-base text-mediva-success-text">
+                      {formatRupiah(successReceipt.change)}
+                    </strong>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <Button
+              size="lg"
+              className="w-full"
+              onClick={() => setSuccessReceipt(null)}
             >
               Transaksi Berikutnya
-            </button>
-
+            </Button>
           </div>
-        </div>
-      )}
-
+        )}
+      </Modal>
     </div>
   );
 }

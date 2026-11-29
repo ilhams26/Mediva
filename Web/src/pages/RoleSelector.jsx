@@ -1,54 +1,73 @@
-import { useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
-import { useAuth } from "../hooks/useAuth";
-import logo from "../assets/logo.png";
-import { Login3DBackground } from "../components/Login3DBackground";
+import { useState, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import { useAuth } from '../hooks/useAuth';
+import logo from '../assets/logo.png';
+import { Login3DBackground } from '../components/Login3DBackground';
+import { Alert } from '../components/Alert';
+import { Button } from '../components/Button';
+import { Modal } from '../components/Modal';
 
 export function RoleSelector() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, logout } = useAuth();
   const stageRef = useRef(null);
   const cardRef = useRef(null);
 
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [lookDown, setLookDown] = useState(0);
   const [eyesClosed, setEyesClosed] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false);
+
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   const handlePointerMove = (e) => {
-    if (!cardRef.current) return;
+    if (prefersReducedMotion || !cardRef.current) return;
     const rect = cardRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left - rect.width / 2;
     const y = e.clientY - rect.top - rect.height / 2;
-    const rotateX = -(y / rect.height) * 6;
-    const rotateY = (x / rect.width) * 6;
+    const rotateX = -(y / rect.height) * 5;
+    const rotateY = (x / rect.width) * 5;
     cardRef.current.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
   };
 
   const handlePointerLeave = () => {
     if (!cardRef.current) return;
-    cardRef.current.style.transform = "perspective(1000px) rotateX(0deg) rotateY(0deg)";
+    cardRef.current.style.transform =
+      'perspective(1000px) rotateX(0deg) rotateY(0deg)';
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
+    setError('');
     setLoading(true);
     try {
-      await login(username, password);
-      navigate("/");
+      const result = await login(username.trim(), password);
+      const role = result?.data?.user?.role;
+      if (role === 'pembeli') {
+        await logout();
+        setError(
+          'Akun pembeli hanya dapat mengakses aplikasi mobile Mediva, bukan portal Web Admin/Staf.'
+        );
+        return;
+      }
+      navigate('/');
     } catch (err) {
       let msg;
       if (!err?.response) {
         msg =
-          "Tidak dapat terhubung ke server backend. Pastikan server berjalan.";
+          'Tidak dapat terhubung ke server backend. Pastikan server berjalan.';
       } else {
         msg =
           err.response.data?.errors?.login_id?.[0] ??
           err.response.data?.message ??
-          "Login gagal. Periksa username dan password.";
+          'Login gagal. Periksa username dan password.';
       }
       setError(msg);
     } finally {
@@ -57,131 +76,148 @@ export function RoleSelector() {
   };
 
   return (
-    <div className="login-radial-bg fixed inset-0 flex h-screen w-screen flex-col items-center justify-end overflow-hidden pb-6 sm:pb-8 select-none">
-      {/* 3D WebGL Scene & Ambient Auroras */}
+    <div className="login-radial-bg relative flex min-h-screen w-full flex-col items-center justify-end overflow-y-auto px-4 pb-8 pt-40 sm:pb-12 sm:pt-48">
       <Login3DBackground
         stageRef={stageRef}
         lookDown={lookDown}
         eyesClosed={eyesClosed}
       />
 
-      {/* Stage Wrapper */}
       <div
         ref={stageRef}
-        className="relative z-10 w-full max-w-[370px] px-3 sm:px-0 transition-all duration-200"
+        className="relative z-10 w-full max-w-[400px]"
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
       >
-        {/* Card with Glassmorphism, 3D tilt, and Tailwind shimmer light sweep */}
         <div
           ref={cardRef}
-          className="relative overflow-hidden rounded-[24px] border border-white/80 bg-white/85 p-6 shadow-[0_20px_50px_rgba(30,136,229,0.25)] backdrop-blur-xl transition-transform duration-200 ease-out sm:p-7"
+          className="relative overflow-hidden rounded-mediva-2xl border border-white/85 bg-white/90 p-6 shadow-mediva-login backdrop-blur-xl transition-transform duration-200 ease-out sm:p-7"
         >
-          {/* Shimmer light sweep passing across the card every few seconds */}
-          <div className="pointer-events-none absolute -inset-y-0 -left-full w-2/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-card-shimmer" />
+          {!prefersReducedMotion && (
+            <div className="pointer-events-none absolute -inset-y-0 -left-full w-2/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/60 to-transparent animate-card-shimmer" />
+          )}
 
-          {/* Logo Brand */}
           <div className="mb-2 flex justify-center">
             <img
               src={logo}
               alt="Mediva Logo"
-              className="h-11 w-auto drop-shadow-sm sm:h-12"
+              className="h-12 w-auto drop-shadow-sm"
             />
           </div>
 
-          {/* Text dibawah logo */}
-          <p className="mb-4 text-center text-xs font-bold tracking-wider text-blue-900 uppercase">
-            SELAMAT DATANG KE MEDIVA
-          </p>
+          <div className="mb-5 text-center">
+            <h1 className="text-sm font-bold tracking-wide text-mediva-text uppercase">
+              Portal Web Mediva
+            </h1>
+            <p className="mt-1 text-xs text-mediva-muted">
+              Smart Medicine Platform — Masuk sebagai Admin atau Staf
+            </p>
+          </div>
 
           {error && (
-            <div className="mb-3 rounded-xl border border-red-200 bg-red-50/90 px-3 py-2 text-xs text-red-700 shadow-sm backdrop-blur-sm">
+            <Alert variant="error" className="mb-4" onDismiss={() => setError('')}>
               {error}
-            </div>
+            </Alert>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-3">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Username
+              <label
+                htmlFor="login-username"
+                className="mb-1.5 block text-xs font-semibold text-mediva-text"
+              >
+                Username atau Nomor HP
               </label>
               <input
+                id="login-username"
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 onFocus={() => setLookDown(0.3)}
                 onBlur={() => setLookDown(0)}
                 placeholder="Masukkan username"
-                className="w-full rounded-xl border border-blue-100 bg-white/90 px-3.5 py-2.5 text-xs text-slate-800 placeholder-slate-400 shadow-sm outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100"
+                autoComplete="username"
+                className="h-11 w-full rounded-mediva-md border border-mediva-border-soft bg-white px-3.5 text-sm text-mediva-text placeholder:text-mediva-muted/70 shadow-sm outline-none transition focus:border-mediva-primary focus:ring-2 focus:ring-mediva-primary/20"
                 required
                 autoFocus
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label
+                htmlFor="login-password"
+                className="mb-1.5 block text-xs font-semibold text-mediva-text"
+              >
                 Password
               </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onFocus={() => setEyesClosed(true)}
-                onBlur={() => setEyesClosed(false)}
-                placeholder="Masukkan password"
-                className="w-full rounded-xl border border-blue-100 bg-white/90 px-3.5 py-2.5 text-xs text-slate-800 placeholder-slate-400 shadow-sm outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100"
-                required
-              />
+              <div className="relative">
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onFocus={() => setEyesClosed(true)}
+                  onBlur={() => setEyesClosed(false)}
+                  placeholder="Masukkan password"
+                  autoComplete="current-password"
+                  className="h-11 w-full rounded-mediva-md border border-mediva-border-soft bg-white pl-3.5 pr-10 text-sm text-mediva-text placeholder:text-mediva-muted/70 shadow-sm outline-none transition focus:border-mediva-primary focus:ring-2 focus:ring-mediva-primary/20"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? 'Sembunyikan password' : 'Tampilkan password'
+                  }
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-mediva-xs p-1.5 text-mediva-muted transition-colors hover:bg-mediva-page hover:text-mediva-text"
+                >
+                  {showPassword ? (
+                    <EyeSlashIcon className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <EyeIcon className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={loading}
-              className="group relative mt-1 flex h-10 w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-r from-blue-600 via-blue-500 to-sky-500 text-xs font-bold text-white shadow-md shadow-blue-500/30 transition hover:from-blue-700 hover:to-sky-600 hover:shadow-lg disabled:opacity-60"
+              size="lg"
+              loading={loading}
+              className="mt-1 w-full rounded-mediva-md shadow-mediva-cta"
             >
-              <span className="relative z-10 flex items-center gap-2">
-                {loading ? (
-                  <>
-                    <svg
-                      className="h-3.5 w-3.5 animate-spin text-white"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      />
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8v8H4z"
-                      />
-                    </svg>
-                    <span>Memverifikasi...</span>
-                  </>
-                ) : (
-                  <span>Masuk ke Sistem</span>
-                )}
-              </span>
-            </button>
+              {loading ? 'Memverifikasi...' : 'Masuk ke Sistem'}
+            </Button>
           </form>
 
-          {/* Footer note: hanya Lupa Password di kanan */}
-          <div className="mt-4 flex items-center justify-end border-t border-slate-100 pt-3">
+          <div className="mt-5 flex items-center justify-between border-t border-mediva-border-soft pt-3.5 text-xs">
+            <span className="font-medium text-mediva-muted">Mediva Web v1.0</span>
             <button
               type="button"
-              onClick={() => alert("Silakan hubungi administrator sistem untuk mereset kata sandi.")}
-              className="text-xs font-semibold text-blue-600 hover:text-blue-800 hover:underline transition"
+              onClick={() => setShowForgotModal(true)}
+              className="font-semibold text-mediva-primary transition-colors hover:text-mediva-primary-hover hover:underline"
             >
               Lupa Password?
             </button>
           </div>
         </div>
       </div>
+
+      <Modal
+        isOpen={showForgotModal}
+        onClose={() => setShowForgotModal(false)}
+        title="Bantuan Reset Password"
+        size="sm"
+        footer={
+          <Button onClick={() => setShowForgotModal(false)}>Mengerti</Button>
+        }
+      >
+        <p className="text-sm leading-relaxed text-mediva-muted">
+          Untuk akun internal Admin atau Staf, silakan hubungi Administrator
+          sistem melalui menu <strong className="text-mediva-text">Kelola Pengguna</strong>{' '}
+          agar kata sandi Anda dapat diperbarui secara aman.
+        </p>
+      </Modal>
     </div>
   );
 }
