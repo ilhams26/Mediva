@@ -20,7 +20,16 @@ export const getMedicines = async (params = {}) => {
   const payload = response.data?.data ?? response.data;
   const rows = Array.isArray(payload) ? payload : payload?.data ?? [];
 
+<<<<<<< HEAD
   return rows.map((item) => ({
+=======
+  // Mendukung response berbentuk array 
+  const medicines = Array.isArray(result)
+    ? result
+    : result?.data ?? [];
+
+  return medicines.map((item) => ({
+>>>>>>> origin/main
     ...item,
     id: item.id ?? item.obat_id,
     nama: item.nama ?? item.name ?? "Obat tanpa nama",
@@ -36,9 +45,29 @@ export const getMedicines = async (params = {}) => {
   }));
 };
 
+<<<<<<< HEAD
 export const createPosTransaction = async (payload) => {
   const response = await api.post("/kasir/transaksi", payload);
   const raw = response.data?.data ?? response.data;
+=======
+export const buildCashierPayload = (cart, amountReceived) => {
+  return {
+    items: cart.map((item) => ({
+      obat_id: Number(item.obat_id),
+      qty: Number(item.qty),
+    })),
+    metode_pembayaran: "cash",
+    uang_diterima: Number(amountReceived),
+  };
+};
+
+// Menyimpan transaksi Kasir
+export const createCashierTransaction = async (payload) => {
+  const response = await api.post(
+    "/cashier/transactions",
+    payload
+  );
+>>>>>>> origin/main
 
   return {
     ...raw,
