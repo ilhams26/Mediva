@@ -17,8 +17,20 @@ class ResepService
             $query->where('user_id', $filters['user_id']);
         }
 
-        if (isset($filters['status'])) {
+        if (!empty($filters['status'])) {
             $query->where('status', $filters['status']);
+        }
+
+        $keyword = trim((string) ($filters['search'] ?? ''));
+        if ($keyword !== '') {
+            $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+            $pattern = '%' . $escaped . '%';
+
+            $query->where(function ($q) use ($operator, $pattern) {
+                $q->whereHas('user', fn ($u) => $u->where('username', $operator, $pattern)->orWhere('no_hp', $operator, $pattern))
+                    ->orWhereHas('order', fn ($o) => $o->where('order_code', $operator, $pattern));
+            });
         }
 
         return $query->orderBy('created_at', 'desc')->paginate(15);

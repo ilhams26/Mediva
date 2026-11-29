@@ -27,10 +27,15 @@ class StockService
             $query->where('obat_id', $obatId);
         }
 
-        if (!empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('batch_number', 'like', '%' . $search . '%')
-                    ->orWhereHas('obat', fn ($obat) => $obat->where('nama', 'like', '%' . $search . '%'));
+        $keyword = trim((string) ($search ?? ''));
+        if ($keyword !== '') {
+            $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+            $pattern = '%' . $escaped . '%';
+
+            $query->where(function ($q) use ($operator, $pattern) {
+                $q->where('batch_number', $operator, $pattern)
+                    ->orWhereHas('obat', fn ($obat) => $obat->where('nama', $operator, $pattern));
             });
         }
 
@@ -116,9 +121,66 @@ class StockService
      */
     public function lowStockAlerts(): \Illuminate\Support\Collection
     {
+        $today = now()->toDateString();
+
         return Obat::where('is_active', true)
+            ->select('obats.*')
+            ->selectSub(
+                Batch::selectRaw('COALESCE(SUM(jumlah_sisa), 0)')
+                    ->whereColumn('batches.obat_id', 'obats.id')
+                    ->where('batches.expired_date', '>=', $today),
+                'stok_total_calc'
+            )
+            ->selectSub(
+                Batch::select('batch_number')
+                    ->whereColumn('batches.obat_id', 'obats.id')
+                    ->where('batches.expired_date', '>=', $today)
+                    ->orderByDesc('jumlah_sisa')
+                    ->orderBy('expired_date', 'asc')
+                    ->limit(1),
+                'active_batch_number'
+            )
             ->whereRaw('COALESCE((SELECT SUM(b.jumlah_sisa) FROM batches b WHERE b.obat_id = obats.id AND b.expired_date >= CURRENT_DATE), 0) <= obats.stok_minimum')
             ->with('kategori')
+            ->orderBy('nama')
+            ->get();
+    }
+
+    /**
+     * Batch aktif (jumlah_sisa > 0) yang mendekati kedaluwarsa dalam kurang dari $days hari (default < 30 hari).
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\Batch>
+     */
+    public function expiringSoonBatches(int $days = 30): \Illuminate\Support\Collection
+    {
+        $today = now()->toDateString();
+        $threshold = now()->addDays($days)->toDateString();
+
+        return Batch::query()
+            ->with('obat')
+            ->where('jumlah_sisa', '>', 0)
+            ->where('expired_date', '>=', $today)
+            ->where('expired_date', '<', $threshold)
+            ->whereHas('obat', fn ($q) => $q->where('is_active', true))
+            ->orderBy('expired_date', 'asc')
+            ->get();
+    }
+
+    /**
+     * Batch dengan sisa stok > 0 yang sudah melewati tanggal kedaluwarsa.
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\Batch>
+     */
+    public function expiredBatches(): \Illuminate\Support\Collection
+    {
+        $today = now()->toDateString();
+
+        return Batch::query()
+            ->with('obat')
+            ->where('jumlah_sisa', '>', 0)
+            ->where('expired_date', '<', $today)
+            ->whereHas('obat', fn ($q) => $q->where('is_active', true))
+            ->orderBy('expired_date', 'asc')
             ->get();
     }
 

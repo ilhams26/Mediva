@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   ArchiveBoxIcon,
   ClipboardDocumentListIcon,
@@ -9,124 +9,144 @@ import { useAuth } from '../hooks/useAuth';
 import { PageHeader } from '../components/PageHeader';
 import { StatCard } from '../components/StatCard';
 import { Panel } from '../components/Panel';
-import { EmptyState } from '../components/EmptyState';
 import { ChartDateFilter } from '../components/ChartDateFilter';
+import { DashboardNotifications } from '../components/DashboardNotifications';
+import { BarChartSkeleton } from '../components/Skeleton';
+import { getDashboardStats } from '../services/dashboardService';
+import { extractApiError } from '../utils/errorHelper';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
-const mockStats = [
-  { label: 'Jumlah Obat', value: '128', icon: ArchiveBoxIcon },
-  { label: 'Antrean Pesanan', value: '5', icon: ClipboardDocumentListIcon },
-  { label: 'Obat Masuk', value: '23', icon: CubeIcon },
-  { label: 'Obat Menipis', value: '8', icon: ExclamationTriangleIcon },
-];
-
-const mockDefaultChartData = [
-  { tanggal: '21 Sep', transaksi: 120 },
-  { tanggal: '22 Sep', transaksi: 200 },
-  { tanggal: '23 Sep', transaksi: 150 },
-  { tanggal: '24 Sep', transaksi: 280 },
-  { tanggal: '25 Sep', transaksi: 190 },
-  { tanggal: '26 Sep', transaksi: 240 },
-  { tanggal: '27 Sep', transaksi: 220 },
-];
-
-const mockNotifications = [];
+const EMPTY_STATS = {
+  total_obat: 0,
+  antrean_pesanan: 0,
+  obat_masuk: 0,
+  obat_menipis: 0,
+  chart_transactions: [],
+  notifications: {
+    low_stock: [],
+    expiring_soon: [],
+    expired: [],
+  },
+};
 
 export function DashboardStaf() {
   const { user } = useAuth();
-  const [chartData, setChartData] = useState(mockDefaultChartData);
+  const [stats, setStats] = useState(EMPTY_STATS);
+  const [loading, setLoading] = useState(true);
+  const [chartVersion, setChartVersion] = useState(0);
+  const [error, setError] = useState('');
+
+  const loadDashboard = useCallback(async (dateRange = {}) => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await getDashboardStats(dateRange);
+      setStats(data);
+      setChartVersion((v) => v + 1);
+    } catch (err) {
+      console.error('Gagal memuat dashboard staf:', err);
+      const parsed = extractApiError(err, 'Gagal memuat data dashboard. Pastikan server backend berjalan.');
+      setError(parsed.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadDashboard();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadDashboard]);
 
   const handleFilter = (startStr, endStr) => {
-    const start = new Date(startStr);
-    const end = new Date(endStr);
-    const diffTime = Math.abs(end - start);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) {
-      setChartData([
-        { tanggal: '08:00', transaksi: 25 },
-        { tanggal: '10:00', transaksi: 64 },
-        { tanggal: '12:00', transaksi: 95 },
-        { tanggal: '14:00', transaksi: 52 },
-        { tanggal: '16:00', transaksi: 110 },
-        { tanggal: '18:00', transaksi: 78 },
-        { tanggal: '20:00', transaksi: 35 },
-      ]);
-      return;
-    }
-
-    const step = diffDays > 14 ? Math.ceil(diffDays / 10) : 1;
-    const result = [];
-    const curr = new Date(start);
-
-    while (curr <= end) {
-      const label = curr.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
-      const seed = curr.getDate() * 17 + (curr.getMonth() + 1) * 31;
-      const value = 90 + (seed % 150);
-      result.push({ tanggal: label, transaksi: value });
-      curr.setDate(curr.getDate() + step);
-    }
-
-    setChartData(result.length > 0 ? result : mockDefaultChartData);
+    loadDashboard({ start_date: startStr, end_date: endStr });
   };
 
   const handleReset = () => {
-    setChartData(mockDefaultChartData);
+    loadDashboard();
   };
+
+  const statCards = [
+    { label: 'Jumlah Obat', numericValue: stats.total_obat, icon: ArchiveBoxIcon },
+    { label: 'Antrean Pesanan', numericValue: stats.antrean_pesanan, icon: ClipboardDocumentListIcon },
+    { label: 'Obat Masuk Hari Ini', numericValue: stats.obat_masuk, icon: CubeIcon },
+    { label: 'Obat Menipis', numericValue: stats.obat_menipis, icon: ExclamationTriangleIcon },
+  ];
 
   return (
     <div className="space-y-6">
-      <PageHeader 
-        title="Dashboard Staff" 
-        subtitle="Pantauan aktivitas hari ini"
+      <PageHeader
+        title="Dashboard Staff"
+        subtitle="Pantauan aktivitas operasional dari database"
         role={user?.role}
       />
-      
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+          <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-yellow-600" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {mockStats.map((stat) => (
-          <StatCard 
+        {statCards.map((stat) => (
+          <StatCard
             key={stat.label}
             label={stat.label}
-            value={stat.value}
+            numericValue={stat.numericValue}
+            loading={loading}
             icon={stat.icon}
           />
         ))}
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Panel 
+        <Panel
           title="Grafik Transaksi"
           action={<ChartDateFilter onFilter={handleFilter} onReset={handleReset} />}
           className="lg:col-span-2"
         >
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#d6e8fa" />
-              <XAxis dataKey="tanggal" tick={{ fontSize: 10, fill: '#4a6f9c' }} />
-              <YAxis tick={{ fontSize: 10, fill: '#4a6f9c' }} />
-              <Tooltip />
-              <Bar 
-                dataKey="transaksi" 
-                fill="#42a5f5" 
-                radius={[8, 8, 0, 0]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+          {loading ? (
+            <BarChartSkeleton />
+          ) : (
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart key={`staf-bar-${chartVersion}`} data={stats.chart_transactions}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#d6e8fa" vertical={false} />
+                <XAxis dataKey="tanggal" tick={{ fontSize: 11, fill: '#4a6f9c' }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#4a6f9c' }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  cursor={{ fill: 'rgba(66, 165, 245, 0.08)' }}
+                  contentStyle={{
+                    borderRadius: '12px',
+                    border: '1px solid #d6e8fa',
+                    boxShadow: '0 10px 24px -8px rgba(21, 101, 192, 0.18)',
+                    fontSize: '12px',
+                  }}
+                  formatter={(value, name) =>
+                    name === 'transaksi' ? [`${value} transaksi`, 'Transaksi'] : [value, name]
+                  }
+                />
+                <Bar
+                  dataKey="transaksi"
+                  fill="#42a5f5"
+                  radius={[8, 8, 0, 0]}
+                  isAnimationActive
+                  animationBegin={60}
+                  animationDuration={750}
+                  animationEasing="ease-out"
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </Panel>
 
         <Panel title="Notifikasi" className="lg:col-span-1">
-          {mockNotifications.length === 0 ? (
-            <EmptyState message="Tidak ada notifikasi baru" />
-          ) : (
-            <div className="space-y-3">
-              {mockNotifications.map((notif, index) => (
-                <div key={index} className="flex items-start gap-3 rounded-[12px] bg-mediva-chip p-3">
-                  <div className="text-sm font-medium text-mediva-text">{notif.title}</div>
-                  <div className="text-xs text-mediva-muted">{notif.time}</div>
-                </div>
-              ))}
-            </div>
-          )}
+          <DashboardNotifications
+            notifications={stats.notifications}
+            loading={loading}
+            role="staf"
+          />
         </Panel>
       </div>
     </div>

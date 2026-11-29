@@ -23,18 +23,30 @@ class OrdersController extends Controller
 
     /**
      * GET /api/orders — Daftar order.
-     * Pembeli: hanya miliknya. Staf/Admin: semua (dapat difilter status & order_source=mobile|pos).
+     * Pembeli: hanya miliknya. Staf/Admin: semua (dapat difilter status, order_source=mobile|pos, dan search).
      */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
         $userId = $user->role === 'pembeli' ? $user->id : null;
-        $status = $request->query('status');
+        $status = $request->query('status') ? (string) $request->query('status') : null;
         $orderSource = $request->query('order_source') ? (string) $request->query('order_source') : null;
+        $search = $request->query('search') ? (string) $request->query('search') : null;
+        $perPage = max(1, min(100, (int) ($request->query('per_page') ?? 15)));
 
-        $orders = $this->orderService->getAllOrders($userId, $status, 15, $orderSource);
+        $orders = $this->orderService->getAllOrders($userId, $status, $perPage, $orderSource, $search);
 
-        return $this->success(OrderResource::collection($orders), 'Daftar order berhasil diambil.');
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Daftar order berhasil diambil.',
+            'data' => OrderResource::collection($orders),
+            'pagination' => [
+                'current_page' => $orders->currentPage(),
+                'last_page' => $orders->lastPage(),
+                'per_page' => $orders->perPage(),
+                'total' => $orders->total(),
+            ],
+        ], 200);
     }
 
     /**

@@ -2,15 +2,57 @@
 
 namespace App\Services;
 
+use App\Models\Batch;
 use App\Models\Obat;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 class ObatService
 {
     /**
-     * Daftar obat (management): support search, filter kategori/jenis/is_active,
-     * dan pagination. Mengikuti aturan bisnis: JANGAN gunakan SoftDeletes,
-     * gunakan is_active = false untuk menonaktifkan obat.
+     * Tambahkan subquery ringkasan stok & kedaluwarsa (< 30 hari) agar tidak terjadi N+1 query.
+     */
+    private function withStockSummary($query)
+    {
+        $today = now()->toDateString();
+        $expiringThreshold = now()->addDays(30)->toDateString();
+
+        return $query
+            ->select('obats.*')
+            ->selectSub(
+                Batch::selectRaw('COALESCE(SUM(jumlah_sisa), 0)')
+                    ->whereColumn('batches.obat_id', 'obats.id')
+                    ->where('batches.expired_date', '>=', $today),
+                'stok_total_agg'
+            )
+            ->selectSub(
+                Batch::selectRaw('COALESCE(SUM(jumlah_sisa), 0)')
+                    ->whereColumn('batches.obat_id', 'obats.id')
+                    ->where('batches.jumlah_sisa', '>', 0)
+                    ->where('batches.expired_date', '>=', $today)
+                    ->where('batches.expired_date', '<', $expiringThreshold),
+                'expiring_soon_stock_agg'
+            )
+            ->selectSub(
+                Batch::selectRaw('COALESCE(SUM(jumlah_sisa), 0)')
+                    ->whereColumn('batches.obat_id', 'obats.id')
+                    ->where('batches.jumlah_sisa', '>', 0)
+                    ->where('batches.expired_date', '<', $today),
+                'expired_stock_agg'
+            )
+            ->selectSub(
+                Batch::selectRaw('MIN(expired_date)')
+                    ->whereColumn('batches.obat_id', 'obats.id')
+                    ->where('batches.jumlah_sisa', '>', 0)
+                    ->where('batches.expired_date', '>=', $today),
+                'nearest_expired_date_agg'
+            );
+    }
+
+    /**
+     * Daftar obat (management): support search case-insensitive akurat pada nama & kategori,
+     * filter kategori/jenis/is_active, dan pagination.
+     * Mengikuti aturan bisnis: JANGAN gunakan SoftDeletes, gunakan is_active = false.
      */
     public function getAllObats(
         ?string $search,
@@ -19,7 +61,7 @@ class ObatService
         ?bool $isActive,
         int $perPage = 15
     ): LengthAwarePaginator {
-        $query = Obat::query()->with('kategori');
+        $query = $this->withStockSummary(Obat::query()->with('kategori'));
 
         if (!is_null($isActive)) {
             $query->where('is_active', $isActive);
@@ -33,11 +75,26 @@ class ObatService
             $query->where('jenis', $jenis);
         }
 
-        if (!empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('nama', 'like', '%' . $search . '%')
-                    ->orWhere('deskripsi', 'like', '%' . $search . '%');
+        $keyword = trim((string) ($search ?? ''));
+        if ($keyword !== '') {
+            $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+            $pattern = '%' . $escaped . '%';
+            $prefixPattern = $escaped . '%';
+
+            // Fokuskan pencarian pada nama obat dan nama kategori (hindari deskripsi agar hasil akurat)
+            $query->where(function ($q) use ($operator, $pattern) {
+                $q->where('nama', $operator, $pattern)
+                    ->orWhereHas('kategori', fn ($kat) => $kat->where('nama', $operator, $pattern));
             });
+
+            // Prioritaskan obat yang namanya diawali kata kunci pencarian
+            if (DB::getDriverName() === 'pgsql') {
+                $query->orderByRaw('CASE WHEN nama ILIKE ? THEN 0 WHEN nama ILIKE ? THEN 1 ELSE 2 END', [
+                    $prefixPattern,
+                    $pattern,
+                ]);
+            }
         }
 
         return $query->orderBy('nama')->paginate($perPage);
@@ -95,7 +152,7 @@ class ObatService
     }
 
     /**
-     * Hapus obat = soft delete (is_active = false), BUKAN hard delete.
+     * Hapus obat = nonaktifkan (is_active = false), BUKAN hard delete.
      */
     public function deleteObat(int $id): bool
     {
