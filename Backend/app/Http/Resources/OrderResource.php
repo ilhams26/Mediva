@@ -12,6 +12,8 @@ class OrderResource extends JsonResource
         return [
             'id' => $this->id,
             'order_code' => $this->order_code,
+            'order_source' => $this->order_source ?? 'mobile',
+            'created_by' => $this->created_by,
             'user' => $this->user
                 ? [
                     'id' => $this->user->id,

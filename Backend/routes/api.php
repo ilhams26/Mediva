@@ -53,15 +53,20 @@ Route::post('/reset-password', [ForgotPasswordController::class, 'resetPassword'
 // PROTECTED ENDPOINTS
 
 Route::middleware('auth:sanctum')->group(function () {
-    
+
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::post('/change-password', [AuthController::class, 'changePassword'])->name('change-password');
-    Route::get('/user', fn(Request $request) => $request->user())->name('user');
+    Route::get('/user', fn (Request $request) => $request->user())->name('user');
+
+    // Dashboard (Admin & Staf)
+    Route::get('/dashboard/stats', [ObatController::class, 'dashboardStats'])
+        ->middleware('role:staf,admin')
+        ->name('dashboard.stats');
 
     // Admin only
     Route::middleware('role:admin')->group(function () {
         Route::get('/obat/count', [ObatController::class, 'count'])->name('obat.count');
-        
+
         // User Management
         Route::prefix('users')->group(function () {
             Route::get('/', [UserController::class, 'index']);
@@ -73,63 +78,80 @@ Route::middleware('auth:sanctum')->group(function () {
         });
     });
 
-    // Orders
+    // Orders (Mobile Order oleh pembeli; operasional update/confirm oleh staf)
     Route::prefix('orders')->group(function () {
         Route::get('/', [OrdersController::class, 'index'])->name('orders.index');
-        Route::post('/', [OrdersController::class, 'store'])->name('orders.store');
+        Route::post('/', [OrdersController::class, 'store'])
+            ->middleware('role:pembeli,staf')
+            ->name('orders.store');
         Route::get('/{id}', [OrdersController::class, 'show'])->name('orders.show');
         Route::patch('/{id}/status', [OrdersController::class, 'updateStatus'])
             ->name('orders.updateStatus')
             ->middleware('role:staf');
-        Route::post('/{id}/confirm-payment', [OrdersController::class, 'confirmPayment'])->name('orders.confirm-payment');
-        Route::post('/{id}/pay', [PaymentController::class, 'initiate'])->name('orders.pay');
-        Route::post('/{id}/cancel', [OrdersController::class, 'cancel'])->name('orders.cancel');
+        Route::post('/{id}/confirm-payment', [OrdersController::class, 'confirmPayment'])
+            ->name('orders.confirm-payment')
+            ->middleware('role:staf');
+        Route::post('/{id}/pay', [PaymentController::class, 'initiate'])
+            ->name('orders.pay')
+            ->middleware('role:pembeli,staf');
+        Route::post('/{id}/cancel', [OrdersController::class, 'cancel'])
+            ->name('orders.cancel')
+            ->middleware('role:pembeli,staf');
     });
 
-    // Resep
+    // Resep (Upload khusus pembeli; lihat pembeli/staf; validasi khusus staf)
     Route::prefix('resep')->group(function () {
-        Route::get('/', [ResepController::class, 'index'])->name('resep.index');
-        Route::post('/', [ResepController::class, 'store'])->name('resep.store');
-        Route::get('/{id}', [ResepController::class, 'show'])->name('resep.show');
+        Route::get('/', [ResepController::class, 'index'])
+            ->middleware('role:pembeli,staf')
+            ->name('resep.index');
+        Route::post('/', [ResepController::class, 'store'])
+            ->middleware('role:pembeli')
+            ->name('resep.store');
+        Route::get('/{id}', [ResepController::class, 'show'])
+            ->middleware('role:pembeli,staf')
+            ->name('resep.show');
         Route::post('/{id}/validate', [ResepController::class, 'validate'])
             ->name('resep.validate')
             ->middleware('role:staf');
     });
 
-    // Product Catalog — Management obat (read: staf & admin; write: staf only)
-    Route::middleware(['auth:sanctum', 'role:staf,admin'])->prefix('obat')->group(function () {
+    // Product Catalog — Read obat (staf & admin read-only)
+    Route::middleware('role:staf,admin')->prefix('obat')->group(function () {
         Route::get('/', [ObatController::class, 'index'])->name('obat.index');
         Route::get('/{id}', [ObatController::class, 'show'])->name('obat.show');
     });
 
-    Route::middleware(['auth:sanctum', 'role:staf'])->prefix('obat')->group(function () {
+    // Product Catalog — Write obat (staf only)
+    Route::middleware('role:staf')->prefix('obat')->group(function () {
         Route::post('/', [ObatController::class, 'store'])->name('obat.store');
         Route::put('/{id}', [ObatController::class, 'update'])->name('obat.update');
         Route::delete('/{id}', [ObatController::class, 'destroy'])->name('obat.destroy');
     });
 
     // Product Catalog — Management kategori (staf only)
-    Route::middleware(['auth:sanctum', 'role:staf'])->prefix('kategoris')->group(function () {
+    Route::middleware('role:staf')->prefix('kategoris')->group(function () {
         Route::post('/', [KategoriController::class, 'store'])->name('kategoris.store');
         Route::put('/{id}', [KategoriController::class, 'update'])->name('kategoris.update');
         Route::delete('/{id}', [KategoriController::class, 'destroy'])->name('kategoris.destroy');
     });
 
-    // Stock & Batch Management (Fase 4)
-    Route::middleware(['auth:sanctum', 'role:staf,admin'])->prefix('batches')->group(function () {
+    // Stock & Batch Management — STAF ONLY (Admin dilarang mengakses operasional stok)
+    Route::middleware('role:staf')->prefix('batches')->group(function () {
         Route::get('/', [BatchController::class, 'index'])->name('batches.index');
         Route::get('/{id}', [BatchController::class, 'show'])->name('batches.show');
         Route::post('/', [BatchController::class, 'store'])->name('batches.store');
         Route::put('/{id}/adjust', [BatchController::class, 'adjust'])->name('batches.adjust');
     });
 
-    // POS Kasir (Fase 5)
-    Route::middleware(['auth:sanctum', 'role:staf'])->post('/kasir/transaksi', [KasirController::class, 'store'])->name('kasir.transaksi');
-
-    // Stock movement history (Fase 4)
-    Route::middleware(['auth:sanctum', 'role:staf,admin'])->prefix('stock')->group(function () {
+    // Stock movement history — STAF ONLY
+    Route::middleware('role:staf')->prefix('stock')->group(function () {
         Route::get('/movements', [StockMovementController::class, 'index'])->name('stock.movements');
     });
+
+    // POS Kasir — STAF ONLY
+    Route::middleware('role:staf')
+        ->post('/kasir/transaksi', [KasirController::class, 'store'])
+        ->name('kasir.transaksi');
 });
 
 // PAYMENT WEBHOOK — Midtrans notification (signature-based, no auth user)

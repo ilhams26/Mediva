@@ -23,28 +23,25 @@ class OrdersController extends Controller
 
     /**
      * GET /api/orders — Daftar order.
-     * Pembeli: hanya miliknya. Staf/Admin: semua (termasuk POS yang user_id NULL).
+     * Pembeli: hanya miliknya. Staf/Admin: semua (dapat difilter status & order_source=mobile|pos).
      */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
         $userId = $user->role === 'pembeli' ? $user->id : null;
         $status = $request->query('status');
+        $orderSource = $request->query('order_source') ? (string) $request->query('order_source') : null;
 
-        $orders = $this->orderService->getAllOrders($userId, $status);
+        $orders = $this->orderService->getAllOrders($userId, $status, 15, $orderSource);
 
         return $this->success(OrderResource::collection($orders), 'Daftar order berhasil diambil.');
     }
 
     /**
-     * POST /api/orders — Buat order.
+     * POST /api/orders — Buat order (Mobile Order atau POS).
      *
-     * Master Part 2 (kepentingan bisnis):
-     *   Mobile Order: user_id wajib (ID pembeli), created_by NULL, order_source 'mobile'.
-     *   Offline POS:  user_id NULL, created_by wajib (ID staf), order_source 'pos'.
-     *
-     * Master Part 3: Checkout -> reservation stok dengan FEFO (dengan status/timeline
-     * sesuai metode pembayaran).
+     * Mobile Order: user_id wajib (pembeli), created_by NULL, order_source = 'mobile'.
+     * Offline POS:  user_id NULL, created_by wajib (staf), order_source = 'pos'.
      */
     public function store(CreateOrderRequest $request): JsonResponse
     {
@@ -81,10 +78,14 @@ class OrdersController extends Controller
 
         $data += $request->validated();
 
+        // Jangan teruskan resep_id pada transaksi POS
+        if ($source === 'pos') {
+            unset($data['resep_id']);
+        }
+
         try {
             $order = $this->orderService->createOrder($data);
-        } catch (\RuntimeException $e) {
-            // Master Part 3 C: out of stock at reservation time -> validation response
+        } catch (\RuntimeException) {
             return $this->error('Stok tidak mencukupi untuk sebagian obat pesanan.', 422);
         }
 
@@ -113,8 +114,7 @@ class OrdersController extends Controller
     }
 
     /**
-     * PATCH /api/orders/{id}/status — Update status order.
-     * Role: staf (PUT/PATCH, lihat routes/api.php).
+     * PATCH /api/orders/{id}/status — Update status order (staf only).
      */
     public function updateStatus(UpdateOrderStatusRequest $request, int $id): JsonResponse
     {
@@ -132,8 +132,7 @@ class OrdersController extends Controller
     }
 
     /**
-     * POST /api/orders/{id}/confirm-payment — Konfirmasi pembayaran lunas.
-     * Role: staf. Master Part 3 C: deduct fisik dari batch (reservation yang direservasi).
+     * POST /api/orders/{id}/confirm-payment — Konfirmasi pembayaran lunas Mobile Order (staf only).
      */
     public function confirmPayment(Request $request, int $id): JsonResponse
     {
@@ -142,7 +141,7 @@ class OrdersController extends Controller
         }
 
         try {
-            $order = Order::where('id', $id)->lockForUpdate()->firstOrFail();
+            $order = Order::where('id', $id)->firstOrFail();
         } catch (ModelNotFoundException) {
             return $this->notFound('Order tidak ditemukan.');
         }
@@ -159,8 +158,7 @@ class OrdersController extends Controller
     }
 
     /**
-     * DELETE /api/orders/{id}/cancel — Batalkan order.
-     * Master Part 3 C: release reservation (fisik tidak dikeluarkan sebelum confirm).
+     * POST /api/orders/{id}/cancel — Batalkan Mobile Order & lepaskan reservasi stok.
      */
     public function cancel(Request $request, int $id): JsonResponse
     {
