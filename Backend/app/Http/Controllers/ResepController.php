@@ -34,7 +34,7 @@ class ResepController extends Controller
             if ($user->role === 'pembeli') {
                 $filters['user_id'] = $user->id;
             } else {
-                $filters = $request->only(['user_id', 'status']);
+                $filters = $request->only(['user_id', 'status', 'search']);
             }
 
             $reseps = $this->resepService->getAllResep($filters);

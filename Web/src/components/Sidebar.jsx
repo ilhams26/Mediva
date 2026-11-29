@@ -32,13 +32,13 @@ export function Sidebar({ onLogoutClick }) {
             <Link
               key={item.to}
               to={item.to}
-              className={`flex items-center gap-3 rounded-[12px] px-4 py-2.5 text-[13px] font-semibold transition-colors ${
+              className={`group flex items-center gap-3 rounded-[12px] px-4 py-2.5 text-[13px] font-semibold transition-all duration-200 ${
                 isActive
                   ? 'bg-mediva-primary text-white shadow-sm'
-                  : 'text-mediva-sidebar-text hover:bg-mediva-primary/10'
+                  : 'text-mediva-sidebar-text hover:translate-x-1 hover:bg-mediva-primary/10'
               }`}
             >
-              <IconComponent className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <IconComponent className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-105" aria-hidden="true" />
               <span>{item.label}</span>
             </Link>
           );

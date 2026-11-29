@@ -2,12 +2,14 @@
 
 use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -71,7 +73,7 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // Render AuthenticationException → 401 JSON
+        // Render AuthenticationException -> 401 JSON
         $exceptions->render(function (AuthenticationException $e, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 return response()->json([
@@ -81,7 +83,7 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // Render NotFoundHttpException → 404 JSON
+        // Render NotFoundHttpException -> 404 JSON
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 return response()->json([
@@ -91,13 +93,75 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // Render MethodNotAllowedHttpException → 405 JSON
+        // Render MethodNotAllowedHttpException -> 405 JSON
         $exceptions->render(function (MethodNotAllowedHttpException $e, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 return response()->json([
                     'status'  => 'error',
                     'message' => 'HTTP method tidak diizinkan untuk endpoint ini.',
                 ], 405);
+            }
+        });
+
+        // Render QueryException -> pesan aman tanpa membocorkan SQLSTATE/host/query ke client
+        $exceptions->render(function (QueryException $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                Log::error('Database query error on API request', [
+                    'path' => $request->path(),
+                    'sql_state' => $e->getCode(),
+                    'message' => $e->getMessage(),
+                ]);
+
+                $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+
+                if ($sqlState === '22003') {
+                    return response()->json([
+                        'status'  => 'error',
+                        'message' => 'Nilai angka melebihi batas yang diperbolehkan.',
+                    ], 422);
+                }
+
+                if ($sqlState === '23505') {
+                    return response()->json([
+                        'status'  => 'error',
+                        'message' => 'Data yang dimasukkan sudah terdaftar di sistem.',
+                    ], 422);
+                }
+
+                if ($sqlState === '23503') {
+                    return response()->json([
+                        'status'  => 'error',
+                        'message' => 'Data tidak dapat diproses karena masih terkait dengan data lain.',
+                    ], 422);
+                }
+
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Terjadi kesalahan saat memproses data. Silakan periksa input Anda atau coba lagi.',
+                ], 500);
+            }
+        });
+
+        // Fallback aman untuk exception tak terduga lainnya di API (cegah kebocoran stack trace/host)
+        $exceptions->render(function (\Throwable $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                if ($e instanceof HttpExceptionInterface) {
+                    return response()->json([
+                        'status'  => 'error',
+                        'message' => $e->getMessage() ?: 'Permintaan tidak dapat diproses.',
+                    ], $e->getStatusCode());
+                }
+
+                Log::error('Unhandled API exception', [
+                    'path' => $request->path(),
+                    'exception' => get_class($e),
+                    'message' => $e->getMessage(),
+                ]);
+
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Terjadi kesalahan internal pada server. Silakan coba beberapa saat lagi.',
+                ], 500);
             }
         });
     })

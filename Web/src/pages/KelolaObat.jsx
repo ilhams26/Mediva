@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { TrashIcon } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { SearchInput } from '../components/SearchInput';
 import { Button } from '../components/Button';
@@ -9,52 +11,64 @@ import { StatusBadge } from '../components/StatusBadge';
 import { getObats, deleteObat } from '../services/medicineService';
 
 const stockStatus = (obat) => {
-  const stok = Number(obat?.stok ?? 0);
+  const stok = Number(obat?.stok ?? obat?.stok_total ?? 0);
   const minimum = Number(obat?.stok_minimum ?? 0);
+  const expiredStock = Number(obat?.expired_stock ?? 0);
+  const hasExpiringSoon = Boolean(obat?.has_expiring_soon || Number(obat?.expiring_soon_stock ?? 0) > 0);
 
-  if (stok <= minimum) {
-    return stok > 0 ? 'Menipis' : 'Habis';
-  }
-
+  if (stok <= 0 && expiredStock > 0) return 'Kedaluwarsa';
+  if (stok <= 0) return 'Habis';
+  if (hasExpiringSoon) return 'Mendekati Kedaluwarsa';
+  if (minimum > 0 && stok <= minimum) return 'Menipis';
   return 'Aman';
 };
 
 const columns = [
-  { key: 'nama', label: 'Nama Obat' },
+  { key: 'nama', label: 'Nama Obat', render: (value) => <span className="font-medium text-mediva-text">{value}</span> },
   { key: 'kategori', label: 'Kategori' },
-  { key: 'harga', label: 'Harga', render: (value) => Number(value ?? 0).toLocaleString('id-ID', { style: 'currency', currency: 'IDR' }) },
-  { key: 'stok', label: 'Stok', render: (value) => Number(value ?? 0) },
+  {
+    key: 'harga',
+    label: 'Harga',
+    render: (value) =>
+      Number(value ?? 0).toLocaleString('id-ID', {
+        style: 'currency',
+        currency: 'IDR',
+        maximumFractionDigits: 0,
+      }),
+  },
+  { key: 'stok', label: 'Stok', render: (value) => <span className="font-semibold text-mediva-text">{Number(value ?? 0)}</span> },
   { key: 'status', label: 'Status', render: (value) => <StatusBadge status={value} /> },
 ];
 
 export function KelolaObat() {
   const { user } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const isStaf = user?.role === 'staf';
 
   const [obats, setObats] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
+  const [deletingObat, setDeletingObat] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadObats = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
       const result = await getObats({ search, page, per_page: 15 });
       setObats(result.items ?? []);
       setPagination(result.pagination ?? null);
     } catch (err) {
       console.error('Gagal memuat obat:', err);
-      setError('Gagal memuat data obat. Pastikan server backend berjalan.');
+      toast.error('Gagal memuat data obat. Pastikan server backend berjalan.');
       setObats([]);
       setPagination(null);
     } finally {
       setLoading(false);
     }
-  }, [search, page]);
+  }, [search, page, toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -64,13 +78,29 @@ export function KelolaObat() {
     return () => clearTimeout(timer);
   }, [loadObats]);
 
-  const handleDelete = async (obat) => {
+  const enrichedObats = useMemo(
+    () => obats.map((item) => ({ ...item, status: stockStatus(item) })),
+    [obats]
+  );
+
+  const confirmDelete = (obat) => {
+    setDeletingObat(obat);
+  };
+
+  const handleDelete = async () => {
+    if (!deletingObat) return;
+    setDeleting(true);
     try {
-      await deleteObat(obat.id);
+      await deleteObat(deletingObat.id);
+      toast.success(`Obat ${deletingObat.nama} berhasil dinonaktifkan.`);
+      setDeletingObat(null);
       await loadObats();
     } catch (err) {
       console.error('Gagal menonaktifkan obat:', err);
-      setError('Gagal memperbarui status obat.');
+      toast.error('Gagal menonaktifkan obat.');
+      setDeletingObat(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -80,19 +110,9 @@ export function KelolaObat() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={isStaf ? 'Kelola Obat' : 'Data Obat'}
-        subtitle="Manajemen data obat di sistem"
-        role={user?.role}
-      />
+      <PageHeader title={isStaf ? 'Kelola Obat' : 'Data Obat'} role={user?.role} />
 
-      {error && (
-        <div className="rounded-lg bg-yellow-50 border border-yellow-200 px-4 py-3 text-sm text-yellow-800">
-          ⚠️ {error}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <SearchInput
           value={search}
           onChange={(value) => {
@@ -100,7 +120,7 @@ export function KelolaObat() {
             setPage(1);
           }}
           placeholder="Telusuri nama obat"
-          className="min-w-[200px] flex-1"
+          className="w-full sm:w-80 lg:w-1/3"
         />
         {isStaf && (
           <Button onClick={() => navigate('/obat/tambah')}>
@@ -111,10 +131,11 @@ export function KelolaObat() {
 
       <DataTable
         columns={columns}
-        data={obats}
+        data={enrichedObats}
         loading={loading}
         onEdit={isStaf ? handleEdit : null}
-        onDelete={isStaf ? handleDelete : null}
+        onDelete={isStaf ? confirmDelete : null}
+        emptyMessage="Tidak ada data obat."
       />
 
       {pagination && pagination.last_page > 1 && (
@@ -128,6 +149,42 @@ export function KelolaObat() {
           <Button variant="secondary" disabled={page >= pagination.last_page} onClick={() => setPage((p) => p + 1)}>
             Berikutnya
           </Button>
+        </div>
+      )}
+
+      {deletingObat && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]" role="dialog" aria-modal="true">
+          <div className="mediva-modal-in w-full max-w-sm rounded-xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
+                <TrashIcon className="h-6 w-6 text-red-600" aria-hidden="true" />
+              </div>
+            </div>
+            <h3 className="mb-2 text-center text-base font-semibold text-gray-800">
+              Nonaktifkan Obat
+            </h3>
+            <p className="mb-6 text-center text-sm text-gray-500">
+              Yakin ingin menonaktifkan obat <strong className="text-gray-800">{deletingObat.nama}</strong>? Obat yang dinonaktifkan tidak akan tampil di katalog pembeli dan tidak dapat dibeli.
+            </p>
+            <div className="flex justify-center gap-3">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeletingObat(null)}
+                className="rounded-lg border border-gray-200 px-5 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 transition disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDelete}
+                className="rounded-lg bg-red-600 px-5 py-2 text-sm font-medium text-white hover:bg-red-700 transition disabled:opacity-50"
+              >
+                {deleting ? 'Memproses...' : 'Ya, Nonaktifkan'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -17,11 +17,23 @@ class ResepService
             $query->where('user_id', $filters['user_id']);
         }
 
-        if (isset($filters['status'])) {
+        if (!empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        return $query->orderBy('created_at', 'desc')->paginate(15);
+        $keyword = trim((string) ($filters['search'] ?? ''));
+        if ($keyword !== '') {
+            $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+            $pattern = '%' . $escaped . '%';
+
+            $query->where(function ($q) use ($operator, $pattern) {
+                $q->whereHas('user', fn ($u) => $u->where('username', $operator, $pattern)->orWhere('no_hp', $operator, $pattern))
+                    ->orWhereHas('order', fn ($o) => $o->where('order_code', $operator, $pattern));
+            });
+        }
+
+        return $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate(15);
     }
 
     public function getResepById($id)
@@ -42,7 +54,6 @@ class ResepService
                 'user_id' => $data['user_id'],
                 'order_id' => $data['order_id'] ?? null,
                 'foto_resep' => $data['foto_resep'],
-                // Part 2 C: resep memiliki status 'menunggu_validasi' | 'disetujui' | 'ditolak'
                 'status' => 'menunggu_validasi',
                 'validated_by' => null,
                 'validated_at' => null,
