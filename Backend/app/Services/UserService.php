@@ -4,18 +4,27 @@ namespace App\Services;
 
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class UserService
 {
     /**
-     * Ambil semua user (admin + staf saja), support search by username, paginate 10.
+     * Ambil semua user (admin + staf saja), support search case-insensitive pada username & no_hp, paginate 10.
      */
     public function getAllUsers(?string $search = null): LengthAwarePaginator
     {
+        $keyword = trim((string) ($search ?? ''));
+        $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+        $pattern = '%' . $escaped . '%';
+
         return User::query()
             ->whereIn('role', ['admin', 'staf'])
-            ->when($search, fn($q) => $q->where('username', 'like', "%{$search}%"))
+            ->when($keyword !== '', fn ($q) => $q->where(function ($sub) use ($operator, $pattern) {
+                $sub->where('username', $operator, $pattern)
+                    ->orWhere('no_hp', $operator, $pattern);
+            }))
             ->orderBy('created_at', 'desc')
             ->paginate(10);
     }

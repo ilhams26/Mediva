@@ -3,17 +3,29 @@
 namespace Tests\Unit;
 
 use App\Http\Middleware\RoleMiddleware;
+use App\Http\Requests\AdjustBatchRequest;
+use App\Http\Requests\CreateBatchRequest;
+use App\Http\Requests\CreateObatRequest;
 use App\Http\Requests\CreateOrderRequest;
 use App\Http\Requests\CreatePosTransactionRequest;
+use App\Http\Requests\UpdateObatRequest;
+use App\Http\Resources\ObatResource;
+use App\Http\Resources\ResepResource;
+use App\Models\Obat;
 use App\Models\Order;
+use App\Models\Resep;
 use App\Models\User;
 use App\Services\OrderService;
 use App\Services\PaymentService;
 use App\Services\StockReservationService;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Mockery;
+use PDOException;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
@@ -216,5 +228,121 @@ class OrderAndAuthorizationRulesTest extends TestCase
             'gross_amount' => '50000.00',
             'signature_key' => 'invalid-signature',
         ]));
+    }
+
+    public function test_obat_requests_enforce_integer_price_limit_and_stok_minimum_limit(): void
+    {
+        $createRules = (new CreateObatRequest())->rules();
+        $this->assertContains('integer', $createRules['harga']);
+        $this->assertContains('min:1', $createRules['harga']);
+        $this->assertContains('max:99999999', $createRules['harga']);
+        $this->assertContains('max:1000000', $createRules['stok_minimum']);
+
+        $updateRules = (new UpdateObatRequest())->rules();
+        $this->assertContains('integer', $updateRules['harga']);
+        $this->assertContains('min:1', $updateRules['harga']);
+        $this->assertContains('max:99999999', $updateRules['harga']);
+        $this->assertContains('max:1000000', $updateRules['stok_minimum']);
+    }
+
+    public function test_batch_requests_enforce_numeric_upper_bounds(): void
+    {
+        $createRules = (new CreateBatchRequest())->rules();
+        $this->assertContains('max:1000000', $createRules['jumlah_awal']);
+
+        $adjustRules = (new AdjustBatchRequest())->rules();
+        $this->assertContains('max:1000000', $adjustRules['jumlah_sisa']);
+    }
+
+    public function test_query_exception_handler_hides_sqlstate_and_supabase_host(): void
+    {
+        Log::shouldReceive('error')->twice();
+
+        $handler = app(ExceptionHandler::class);
+        $request = Request::create('/api/obat', 'POST');
+        $request->headers->set('Accept', 'application/json');
+
+        $pdoOverflow = new PDOException('SQLSTATE[22003]: Numeric value out of range (Host: aws-0-ap-southeast-1.pooler.supabase.com)');
+        $pdoOverflow->errorInfo = ['22003', 7, 'numeric field overflow'];
+        $overflowException = new QueryException(
+            'pgsql',
+            'insert into "obats" ("harga") values (?)',
+            [999999999999],
+            $pdoOverflow
+        );
+
+        $overflowResponse = $handler->render($request, $overflowException);
+        $this->assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $overflowResponse->getStatusCode());
+        $overflowBody = (string) $overflowResponse->getContent();
+        $this->assertStringNotContainsString('SQLSTATE', $overflowBody);
+        $this->assertStringNotContainsString('supabase', $overflowBody);
+        $this->assertStringNotContainsString('insert into', $overflowBody);
+
+        $pdoGeneric = new PDOException('SQLSTATE[42P01]: Undefined table (Host: aws-0-ap-southeast-1.pooler.supabase.com)');
+        $pdoGeneric->errorInfo = ['42P01', 7, 'undefined table'];
+        $genericException = new QueryException(
+            'pgsql',
+            'select * from "unknown_table"',
+            [],
+            $pdoGeneric
+        );
+
+        $genericResponse = $handler->render($request, $genericException);
+        $this->assertSame(Response::HTTP_INTERNAL_SERVER_ERROR, $genericResponse->getStatusCode());
+        $genericBody = (string) $genericResponse->getContent();
+        $this->assertStringNotContainsString('SQLSTATE', $genericBody);
+        $this->assertStringNotContainsString('supabase', $genericBody);
+        $this->assertStringNotContainsString('select *', $genericBody);
+    }
+
+    public function test_obat_resource_exposes_expiring_soon_and_expired_stock_flags(): void
+    {
+        $obat = new Obat([
+            'nama' => 'Paracetamol 500mg',
+            'harga' => 12000,
+            'jenis' => 'biasa',
+            'stok_minimum' => 10,
+            'is_active' => true,
+        ]);
+        $obat->setAttribute('id', 10);
+        $obat->setAttribute('stok_total_agg', 25);
+        $obat->setAttribute('expiring_soon_stock_agg', 15);
+        $obat->setAttribute('expired_stock_agg', 5);
+        $obat->setAttribute('nearest_expired_date_agg', '2026-12-15');
+
+        $payload = (new ObatResource($obat))->toArray(Request::create('/api/obat', 'GET'));
+
+        $this->assertSame(25, $payload['stok_total']);
+        $this->assertSame(15, $payload['expiring_soon_stock']);
+        $this->assertSame(5, $payload['expired_stock']);
+        $this->assertTrue($payload['has_expiring_soon']);
+        $this->assertTrue($payload['has_expired_stock']);
+        $this->assertSame('2026-12-15', $payload['nearest_expired_date']);
+    }
+
+    public function test_resep_resource_maps_username_no_hp_and_total_harga_fields(): void
+    {
+        $buyer = new User(['username' => 'pembeli_demo', 'no_hp' => '081234567890']);
+        $buyer->id = 7;
+
+        $validator = new User(['username' => 'staf_apotek']);
+        $validator->id = 2;
+
+        $order = new Order(['order_code' => 'ORD-20261130-001', 'total_harga' => 45000, 'status' => 'diproses', 'payment_status' => 'unpaid']);
+        $order->id = 12;
+
+        $resep = new Resep(['foto_resep' => 'https://example.com/resep.jpg', 'status' => 'menunggu_validasi']);
+        $resep->id = 3;
+        $resep->setRelation('user', $buyer);
+        $resep->setRelation('order', $order);
+        $resep->setRelation('validator', $validator);
+
+        $payload = (new ResepResource($resep))->toArray(Request::create('/api/resep', 'GET'));
+
+        $this->assertSame('pembeli_demo', $payload['user']['username']);
+        $this->assertSame('081234567890', $payload['user']['no_hp']);
+        $this->assertSame('ORD-20261130-001', $payload['order']['order_code']);
+        $this->assertSame(45000.0, $payload['order']['total_harga']);
+        $this->assertSame('staf_apotek', $payload['validator']['username']);
     }
 }

@@ -3,8 +3,20 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { PageHeader } from '../components/PageHeader';
 import { Button } from '../components/Button';
+import { FormSkeleton } from '../components/Skeleton';
 import { getKategoris } from '../services/kategoriService';
 import { getObatById, updateObat } from '../services/medicineService';
+import { extractApiError } from '../utils/errorHelper';
+
+const MAX_HARGA = 99999999;
+const MAX_STOK_MINIMUM = 1000000;
+
+const toCleanIntegerString = (value, fallback = '') => {
+  if (value === null || value === undefined || value === '') return fallback;
+  const num = Number(value);
+  if (Number.isNaN(num)) return fallback;
+  return String(Math.max(0, Math.round(num)));
+};
 
 export default function EditObat() {
   const { user } = useAuth();
@@ -25,6 +37,7 @@ export default function EditObat() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
     const loadData = async () => {
@@ -34,16 +47,17 @@ export default function EditObat() {
         setForm({
           nama: obat?.nama ?? '',
           kategori_id: obat?.kategori?.id ? String(obat.kategori.id) : '',
-          harga: obat?.harga ? String(obat.harga) : '',
+          harga: toCleanIntegerString(obat?.harga, ''),
           jenis: obat?.jenis ?? 'biasa',
-          stok_minimum: obat?.stok_minimum ? String(obat.stok_minimum) : '0',
+          stok_minimum: toCleanIntegerString(obat?.stok_minimum, '0'),
           deskripsi: obat?.deskripsi ?? '',
           foto: obat?.foto ?? '',
           is_active: obat?.is_active ?? true,
         });
       } catch (err) {
         console.error('Gagal memuat obat:', err);
-        setError('Gagal memuat data obat.');
+        const parsed = extractApiError(err, 'Gagal memuat data obat.');
+        setError(parsed.message);
       } finally {
         setLoading(false);
       }
@@ -53,32 +67,67 @@ export default function EditObat() {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
+    let nextValue = type === 'checkbox' ? checked : value;
+
+    if (name === 'harga') {
+      nextValue = value.replace(/\D/g, '').slice(0, 8);
+    } else if (name === 'stok_minimum') {
+      nextValue = value.replace(/\D/g, '').slice(0, 7);
+    }
+
     setForm((prev) => ({
       ...prev,
-      [name]: type === 'checkbox' ? checked : value,
+      [name]: nextValue,
     }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => ({ ...prev, [name]: '' }));
+    }
+  };
+
+  const validateForm = () => {
+    const errors = {};
+
+    if (!form.nama.trim()) {
+      errors.nama = 'Nama obat wajib diisi.';
+    } else if (form.nama.trim().length > 150) {
+      errors.nama = 'Nama obat maksimal 150 karakter.';
+    }
+
+    const harga = Number(form.harga);
+    if (!form.harga || !Number.isInteger(harga) || harga < 1) {
+      errors.harga = 'Harga wajib diisi dengan bilangan bulat minimal Rp 1.';
+    } else if (harga > MAX_HARGA) {
+      errors.harga = 'Harga maksimal Rp 99.999.999.';
+    }
+
+    const stokMinimum = form.stok_minimum === '' ? 0 : Number(form.stok_minimum);
+    if (!Number.isInteger(stokMinimum) || stokMinimum < 0) {
+      errors.stok_minimum = 'Stok minimum tidak boleh negatif.';
+    } else if (stokMinimum > MAX_STOK_MINIMUM) {
+      errors.stok_minimum = 'Stok minimum maksimal 1.000.000.';
+    }
+
+    return errors;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!form.nama.trim()) {
-      setError('Nama obat wajib diisi.');
-      return;
-    }
-    const harga = Number(form.harga);
-    if (!harga || harga <= 0) {
-      setError('Harga wajib diisi dan harus lebih dari 0.');
+    const errors = validateForm();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setError(Object.values(errors)[0]);
       return;
     }
 
+    setFieldErrors({});
     setSaving(true);
     try {
       await updateObat(id, {
         nama: form.nama.trim(),
         kategori_id: form.kategori_id ? Number(form.kategori_id) : undefined,
-        harga,
+        harga: Number(form.harga),
         jenis: form.jenis,
         stok_minimum: Number(form.stok_minimum || 0),
         deskripsi: form.deskripsi || null,
@@ -87,78 +136,160 @@ export default function EditObat() {
       });
       navigate('/obat');
     } catch (err) {
-      const message = err?.response?.data?.message ?? 'Gagal memperbarui obat. Coba lagi.';
-      setError(typeof message === 'object' ? JSON.stringify(message) : message);
+      const parsed = extractApiError(err, 'Gagal memperbarui obat. Periksa kembali data input Anda.');
+      setError(parsed.message);
+      setFieldErrors(parsed.fieldErrors);
     } finally {
       setSaving(false);
     }
   };
+
+  const inputClass = (field) =>
+    `w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
+      fieldErrors[field]
+        ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-red-200'
+        : 'border-gray-200 focus:border-mediva-primary focus:ring-mediva-primary/30'
+    }`;
 
   return (
     <div className="space-y-6">
       <PageHeader title="Edit Obat" subtitle={`Mengubah data obat #${id}`} role={user?.role} />
 
       <div className="rounded-xl bg-white p-6 shadow-sm">
-        {error && <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">{error}</div>}
-
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Nama Obat *</label>
-            <input type="text" name="nama" value={form.nama} onChange={handleChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+        {error && (
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+            {error}
           </div>
+        )}
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Kategori</label>
-            <select name="kategori_id" value={form.kategori_id} onChange={handleChange} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">
-              <option value="">Tanpa kategori</option>
-              {kategoris.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.nama}
-                </option>
-              ))}
-            </select>
-          </div>
+        {loading ? (
+          <FormSkeleton fields={6} />
+        ) : (
+          <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">
+                Nama Obat <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                name="nama"
+                maxLength={150}
+                value={form.nama}
+                onChange={handleChange}
+                className={inputClass('nama')}
+              />
+              {fieldErrors.nama && <p className="mt-1 text-xs text-red-600">{fieldErrors.nama}</p>}
+            </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Harga (IDR) *</label>
-            <input type="number" name="harga" min="0" step="0.01" value={form.harga} onChange={handleChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-          </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">Kategori</label>
+              <select
+                name="kategori_id"
+                value={form.kategori_id}
+                onChange={handleChange}
+                className={`${inputClass('kategori_id')} bg-white`}
+              >
+                <option value="">Tanpa kategori</option>
+                {kategoris.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.nama}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Jenis</label>
-            <select name="jenis" value={form.jenis} onChange={handleChange} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">
-              <option value="biasa">Biasa</option>
-              <option value="keras">Keras</option>
-            </select>
-          </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">
+                Harga (IDR) <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                name="harga"
+                maxLength={8}
+                value={form.harga}
+                onChange={handleChange}
+                placeholder="Contoh: 25000"
+                className={inputClass('harga')}
+              />
+              {fieldErrors.harga ? (
+                <p className="mt-1 text-xs text-red-600">{fieldErrors.harga}</p>
+              ) : (
+                <p className="mt-1 text-xs text-gray-500">
+                  maks. Rp 99.999.999
+                </p>
+              )}
+            </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Stok Minimum</label>
-            <input type="number" name="stok_minimum" min="0" value={form.stok_minimum} onChange={handleChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-          </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">Jenis</label>
+              <select
+                name="jenis"
+                value={form.jenis}
+                onChange={handleChange}
+                className={`${inputClass('jenis')} bg-white`}
+              >
+                <option value="biasa">Biasa</option>
+                <option value="keras">Keras</option>
+              </select>
+            </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Status Aktif</label>
-            <label className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm">
-              <input type="checkbox" name="is_active" checked={form.is_active} onChange={handleChange} />
-              Aktifkan obat
-            </label>
-          </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">Stok Minimum</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                name="stok_minimum"
+                maxLength={7}
+                value={form.stok_minimum}
+                onChange={handleChange}
+                className={inputClass('stok_minimum')}
+              />
+              {fieldErrors.stok_minimum ? (
+                <p className="mt-1 text-xs text-red-600">{fieldErrors.stok_minimum}</p>
+              ) : (
+                <p className="mt-1 text-xs text-gray-500">maks 1.000.000</p>
+              )}
+            </div>
 
-          <div className="md:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-gray-600">Deskripsi</label>
-            <textarea name="deskripsi" rows="3" value={form.deskripsi} onChange={handleChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-          </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-gray-600">Status Aktif</label>
+              <label className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="is_active"
+                  checked={form.is_active}
+                  onChange={handleChange}
+                />
+                Aktifkan obat
+              </label>
+            </div>
 
-          <div className="md:col-span-2 flex justify-end gap-3">
-            <button type="button" onClick={() => navigate('/obat')} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50">
-              Batal
-            </button>
-            <Button type="submit" loading={saving}>
-              Simpan
-            </Button>
-          </div>
-        </form>
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-gray-600">Deskripsi</label>
+              <textarea
+                name="deskripsi"
+                rows={3}
+                value={form.deskripsi}
+                onChange={handleChange}
+                className={inputClass('deskripsi')}
+              />
+            </div>
+
+            <div className="flex justify-end gap-3 md:col-span-2">
+              <button
+                type="button"
+                onClick={() => navigate('/obat')}
+                className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
+              >
+                Batal
+              </button>
+              <Button type="submit" loading={saving}>
+                Simpan
+              </Button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

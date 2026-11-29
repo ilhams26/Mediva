@@ -5,6 +5,10 @@ import { PageHeader } from '../components/PageHeader';
 import { Button } from '../components/Button';
 import { getKategoris } from '../services/kategoriService';
 import { createObat } from '../services/medicineService';
+import { extractApiError } from '../utils/errorHelper';
+
+const MAX_HARGA = 99999999;
+const MAX_STOK_MINIMUM = 1000000;
 
 const EMPTY_FORM = {
   nama: '',
@@ -16,6 +20,13 @@ const EMPTY_FORM = {
   foto: '',
 };
 
+const formatRupiah = (value) =>
+  new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(Number(value) || 0);
+
 export default function TambahObat() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -24,6 +35,7 @@ export default function TambahObat() {
   const [kategoris, setKategoris] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
     const loadKategoris = async () => {
@@ -38,34 +50,70 @@ export default function TambahObat() {
   }, []);
 
   const handleChange = (e) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    let nextValue = value;
+
+    if (name === 'harga') {
+      nextValue = value.replace(/\D/g, '').slice(0, 8);
+    } else if (name === 'stok_minimum') {
+      nextValue = value.replace(/\D/g, '').slice(0, 7);
+    }
+
+    setForm((prev) => ({ ...prev, [name]: nextValue }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => ({ ...prev, [name]: '' }));
+    }
+  };
+
+  const validateForm = () => {
+    const errors = {};
+
+    if (!form.nama.trim()) {
+      errors.nama = 'Nama obat wajib diisi.';
+    } else if (form.nama.trim().length > 150) {
+      errors.nama = 'Nama obat maksimal 150 karakter.';
+    }
+
+    if (!form.kategori_id) {
+      errors.kategori_id = 'Kategori wajib dipilih.';
+    }
+
+    const harga = Number(form.harga);
+    if (!form.harga || !Number.isInteger(harga) || harga < 1) {
+      errors.harga = 'Harga wajib diisi dengan bilangan bulat minimal Rp 1.';
+    } else if (harga > MAX_HARGA) {
+      errors.harga = 'Harga maksimal Rp 99.999.999.';
+    }
+
+    const stokMinimum = form.stok_minimum === '' ? 0 : Number(form.stok_minimum);
+    if (!Number.isInteger(stokMinimum) || stokMinimum < 0) {
+      errors.stok_minimum = 'Stok minimum tidak boleh negatif.';
+    } else if (stokMinimum > MAX_STOK_MINIMUM) {
+      errors.stok_minimum = 'Stok minimum maksimal 1.000.000.';
+    }
+
+    return errors;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!form.nama.trim()) {
-      setError('Nama obat wajib diisi.');
-      return;
-    }
-    if (!form.kategori_id) {
-      setError('Kategori wajib dipilih.');
-      return;
-    }
-    const harga = Number(form.harga);
-    if (!harga || harga <= 0) {
-      setError('Harga wajib diisi dan harus lebih dari 0.');
+    const errors = validateForm();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setError(Object.values(errors)[0]);
       return;
     }
 
+    setFieldErrors({});
     setLoading(true);
     try {
       await createObat({
         kategori_id: Number(form.kategori_id),
         nama: form.nama.trim(),
         deskripsi: form.deskripsi || null,
-        harga,
+        harga: Number(form.harga),
         jenis: form.jenis,
         stok_minimum: Number(form.stok_minimum || 0),
         foto: form.foto || null,
@@ -73,12 +121,20 @@ export default function TambahObat() {
       });
       navigate('/obat');
     } catch (err) {
-      const message = err?.response?.data?.message ?? 'Gagal menyimpan obat. Coba lagi.';
-      setError(typeof message === 'object' ? JSON.stringify(message) : message);
+      const parsed = extractApiError(err, 'Gagal menyimpan obat. Periksa kembali data input Anda.');
+      setError(parsed.message);
+      setFieldErrors(parsed.fieldErrors);
     } finally {
       setLoading(false);
     }
   };
+
+  const inputClass = (field) =>
+    `w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
+      fieldErrors[field]
+        ? 'border-red-400 bg-red-50/30 focus:border-red-500 focus:ring-red-200'
+        : 'border-gray-200 focus:border-mediva-primary focus:ring-mediva-primary/30'
+    }`;
 
   return (
     <div className="space-y-6">
@@ -86,31 +142,37 @@ export default function TambahObat() {
 
       <div className="rounded-xl bg-white p-6 shadow-sm">
         {error && (
-          <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Nama Obat *</label>
+            <label className="mb-1 block text-xs font-medium text-gray-600">
+              Nama Obat <span className="text-red-500">*</span>
+            </label>
             <input
               type="text"
               name="nama"
+              maxLength={150}
               value={form.nama}
               onChange={handleChange}
               placeholder="Contoh: Paracetamol 500mg"
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+              className={inputClass('nama')}
             />
+            {fieldErrors.nama && <p className="mt-1 text-xs text-red-600">{fieldErrors.nama}</p>}
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Kategori *</label>
+            <label className="mb-1 block text-xs font-medium text-gray-600">
+              Kategori <span className="text-red-500">*</span>
+            </label>
             <select
               name="kategori_id"
               value={form.kategori_id}
               onChange={handleChange}
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+              className={`${inputClass('kategori_id')} bg-white`}
             >
               <option value="">Pilih kategori</option>
               {kategoris.map((k) => (
@@ -119,25 +181,43 @@ export default function TambahObat() {
                 </option>
               ))}
             </select>
+            {fieldErrors.kategori_id && (
+              <p className="mt-1 text-xs text-red-600">{fieldErrors.kategori_id}</p>
+            )}
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Harga (IDR) *</label>
+            <label className="mb-1 block text-xs font-medium text-gray-600">
+              Harga (IDR) <span className="text-red-500">*</span>
+            </label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
               name="harga"
-              min="0"
-              step="0.01"
+              maxLength={8}
               value={form.harga}
               onChange={handleChange}
-              placeholder="50000"
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+              placeholder="Contoh: 25000"
+              className={inputClass('harga')}
             />
+            {fieldErrors.harga ? (
+              <p className="mt-1 text-xs text-red-600">{fieldErrors.harga}</p>
+            ) : (
+              <p className="mt-1 text-xs text-gray-500">
+                Bilangan bulat tanpa koma, maks. Rp 99.999.999
+                {form.harga ? ` · Preview: ${formatRupiah(form.harga)}` : ''}
+              </p>
+            )}
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-600">Jenis</label>
-            <select name="jenis" value={form.jenis} onChange={handleChange} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">
+            <select
+              name="jenis"
+              value={form.jenis}
+              onChange={handleChange}
+              className={`${inputClass('jenis')} bg-white`}
+            >
               <option value="biasa">Biasa</option>
               <option value="keras">Keras</option>
             </select>
@@ -146,13 +226,20 @@ export default function TambahObat() {
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-600">Stok Minimum</label>
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
               name="stok_minimum"
-              min="0"
+              maxLength={7}
               value={form.stok_minimum}
               onChange={handleChange}
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+              placeholder="0"
+              className={inputClass('stok_minimum')}
             />
+            {fieldErrors.stok_minimum ? (
+              <p className="mt-1 text-xs text-red-600">{fieldErrors.stok_minimum}</p>
+            ) : (
+              <p className="mt-1 text-xs text-gray-500">Bilangan bulat 0 s/d 1.000.000</p>
+            )}
           </div>
 
           <div className="md:col-span-2">
@@ -162,11 +249,11 @@ export default function TambahObat() {
               value={form.deskripsi}
               onChange={handleChange}
               rows={3}
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+              className={inputClass('deskripsi')}
             />
           </div>
 
-          <div className="md:col-span-2 flex justify-end gap-3">
+          <div className="flex justify-end gap-3 md:col-span-2">
             <button
               type="button"
               onClick={() => navigate('/obat')}
