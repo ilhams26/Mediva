@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { Button } from '../components/Button';
 import { FormSkeleton } from '../components/Skeleton';
@@ -20,6 +21,7 @@ const toCleanIntegerString = (value, fallback = '') => {
 
 export default function EditObat() {
   const { user } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const { id } = useParams();
 
@@ -36,7 +38,6 @@ export default function EditObat() {
   const [kategoris, setKategoris] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
@@ -57,13 +58,13 @@ export default function EditObat() {
       } catch (err) {
         console.error('Gagal memuat obat:', err);
         const parsed = extractApiError(err, 'Gagal memuat data obat.');
-        setError(parsed.message);
+        toast.error(parsed.message);
       } finally {
         setLoading(false);
       }
     };
     loadData();
-  }, [id]);
+  }, [id, toast]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -112,12 +113,11 @@ export default function EditObat() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
 
     const errors = validateForm();
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
-      setError(Object.values(errors)[0]);
+      toast.warning(Object.values(errors)[0]);
       return;
     }
 
@@ -134,10 +134,11 @@ export default function EditObat() {
         foto: form.foto || null,
         is_active: form.is_active,
       });
+      toast.success(`Obat ${form.nama.trim()} berhasil diperbarui.`);
       navigate('/obat');
     } catch (err) {
       const parsed = extractApiError(err, 'Gagal memperbarui obat. Periksa kembali data input Anda.');
-      setError(parsed.message);
+      toast.error(parsed.message);
       setFieldErrors(parsed.fieldErrors);
     } finally {
       setSaving(false);
@@ -153,15 +154,9 @@ export default function EditObat() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Edit Obat" subtitle={`Mengubah data obat #${id}`} role={user?.role} />
+      <PageHeader title="Edit Obat" role={user?.role} />
 
       <div className="rounded-xl bg-white p-6 shadow-sm">
-        {error && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
         {loading ? (
           <FormSkeleton fields={6} />
         ) : (

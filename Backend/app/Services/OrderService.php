@@ -101,7 +101,7 @@ class OrderService
             }
         }
 
-        return DB::transaction(function () use ($data, $obatsData, $totalHarga, $isMobile, $metodePembayaran): Order {
+        return DB::transaction(function () use ($data, $items, $obatsData, $totalHarga, $isMobile, $metodePembayaran): Order {
             $now = now();
 
             $order = Order::create([
@@ -288,7 +288,7 @@ class OrderService
             });
         }
 
-        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+        return $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate($perPage);
     }
 
     public function getOrderById(int $orderId, $userId = null): Order

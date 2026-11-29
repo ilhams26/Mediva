@@ -1,6 +1,6 @@
 import { CalendarDaysIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 
-export function PageHeader({ title, subtitle, role = 'staf' }) {
+export function PageHeader({ title, role = 'staf' }) {
   const today = new Date().toLocaleDateString('id-ID', {
     day: 'numeric',
     month: 'long',
@@ -11,7 +11,6 @@ export function PageHeader({ title, subtitle, role = 'staf' }) {
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1 className="text-3xl font-bold text-mediva-text">{title}</h1>
-        {subtitle && <p className="mt-1 text-base text-mediva-muted">{subtitle}</p>}
       </div>
       <div className="flex items-center gap-3 rounded-xl border border-mediva-border-soft bg-white px-3.5 py-2 shadow-sm">
         <div className="flex items-center gap-2 text-sm text-mediva-muted">

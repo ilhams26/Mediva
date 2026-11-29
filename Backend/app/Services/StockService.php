@@ -72,15 +72,15 @@ class StockService
     }
 
     /**
-     * Sesuaikan jumlah_sisa batch dan catat pergerakan stok penyesuaian.
+     * Sesuaikan jumlah_sisa batch dan catat pergerakan stok penyesuaian beserta alasan.
      */
-    public function adjustBatch(int $id, int $jumlahSisa, ?int $createdBy = null): ?Batch
+    public function adjustBatch(int $id, int $jumlahSisa, ?int $createdBy = null, ?string $alasan = null): ?Batch
     {
         if ($jumlahSisa < 0) {
             throw new \InvalidArgumentException('Jumlah stok tidak boleh negatif.');
         }
 
-        return DB::transaction(function () use ($id, $jumlahSisa, $createdBy): ?Batch {
+        return DB::transaction(function () use ($id, $jumlahSisa, $createdBy, $alasan): ?Batch {
             $batch = Batch::where('id', $id)->lockForUpdate()->first();
 
             if (!$batch) {
@@ -93,6 +93,10 @@ class StockService
             $batch->update(['jumlah_sisa' => $jumlahSisa]);
 
             if ($diff !== 0) {
+                $cleanAlasan = trim((string) ($alasan ?? ''));
+                $baseNote = "Penyesuaian batch {$batch->batch_number}: {$oldSisa} -> {$jumlahSisa}";
+                $keterangan = $cleanAlasan !== '' ? "{$baseNote} ({$cleanAlasan})" : $baseNote;
+
                 PergerakanStok::create([
                     'obat_id' => $batch->obat_id,
                     'batch_id' => $batch->id,
@@ -100,7 +104,7 @@ class StockService
                     'jumlah' => abs($diff),
                     'sumber' => 'penyesuaian_manual',
                     'referensi_id' => $batch->id,
-                    'keterangan' => "Penyesuaian batch {$batch->batch_number}: {$oldSisa} -> {$jumlahSisa}",
+                    'keterangan' => $keterangan,
                     'created_by' => $createdBy,
                 ]);
             }

@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  ExclamationTriangleIcon,
   TrashIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { SearchInput } from '../components/SearchInput';
 import { Button } from '../components/Button';
@@ -19,11 +19,11 @@ const columns = [
 
 export default function KelolaKategori() {
   const { user } = useAuth();
+  const toast = useToast();
   const isStaf = user?.role === 'staf';
 
   const [kategoris, setKategoris] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingKategori, setEditingKategori] = useState(null);
@@ -35,18 +35,17 @@ export default function KelolaKategori() {
 
   const loadKategoris = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
       const data = await getKategoris();
       setKategoris(data ?? []);
     } catch (err) {
       console.error('Gagal memuat kategori:', err);
-      setError('Gagal memuat data kategori.');
+      toast.error('Gagal memuat data kategori.');
       setKategoris([]);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -93,14 +92,17 @@ export default function KelolaKategori() {
     try {
       if (editingKategori) {
         await updateKategori(editingKategori.id, { nama: form.nama.trim() });
+        toast.success('Kategori berhasil diperbarui.');
       } else {
         await createKategori({ nama: form.nama.trim() });
+        toast.success('Kategori baru berhasil ditambahkan.');
       }
       closeModal();
       loadKategoris();
     } catch (err) {
       const parsed = extractApiError(err, 'Gagal menyimpan kategori. Coba lagi.');
       setFormError(parsed.message);
+      toast.error(parsed.message);
     } finally {
       setSubmitting(false);
     }
@@ -115,6 +117,7 @@ export default function KelolaKategori() {
     setDeleting(true);
     try {
       await deleteKategori(deletingKategori.id);
+      toast.success(`Kategori ${deletingKategori.nama} berhasil dihapus.`);
       setDeletingKategori(null);
       loadKategoris();
     } catch (err) {
@@ -123,7 +126,7 @@ export default function KelolaKategori() {
         err,
         'Gagal menghapus kategori. Pastikan tidak ada obat yang masih menggunakan kategori ini.'
       );
-      setError(parsed.message);
+      toast.error(parsed.message);
       setDeletingKategori(null);
     } finally {
       setDeleting(false);
@@ -139,14 +142,7 @@ export default function KelolaKategori() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Kelola Kategori" subtitle="Manajemen kategori obat" role={user?.role} />
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-          <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-yellow-600" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <PageHeader title="Kelola Kategori" role={user?.role} />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <SearchInput value={search} onChange={setSearch} placeholder="Telusuri kategori" className="w-full sm:w-80 lg:w-1/3" />

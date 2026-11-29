@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { DataTable } from '../components/DataTable';
 import { StatusBadge } from '../components/StatusBadge';
@@ -17,25 +17,24 @@ const columns = [
 
 export default function RiwayatStok() {
   const { user } = useAuth();
+  const toast = useToast();
 
   const [movements, setMovements] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
 
   const loadMovements = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
       const result = await getMovements({});
       setMovements(result.items ?? []);
     } catch (err) {
       console.error('Gagal memuat riwayat stok:', err);
-      setError('Gagal memuat riwayat pergerakan stok.');
+      toast.error('Gagal memuat riwayat pergerakan stok.');
       setMovements([]);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -46,14 +45,7 @@ export default function RiwayatStok() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Riwayat Stok" subtitle="Riwayat pergerakan stok (keluar/masuk)" role={user?.role} />
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-          <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-yellow-600" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <PageHeader title="Riwayat Stok" role={user?.role} />
 
       <DataTable
         columns={columns}

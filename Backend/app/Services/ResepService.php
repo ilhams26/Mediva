@@ -33,7 +33,7 @@ class ResepService
             });
         }
 
-        return $query->orderBy('created_at', 'desc')->paginate(15);
+        return $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate(15);
     }
 
     public function getResepById($id)
@@ -54,7 +54,6 @@ class ResepService
                 'user_id' => $data['user_id'],
                 'order_id' => $data['order_id'] ?? null,
                 'foto_resep' => $data['foto_resep'],
-                // Part 2 C: resep memiliki status 'menunggu_validasi' | 'disetujui' | 'ditolak'
                 'status' => 'menunggu_validasi',
                 'validated_by' => null,
                 'validated_at' => null,
