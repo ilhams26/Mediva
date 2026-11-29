@@ -4,11 +4,11 @@ import {
   TrashIcon,
   UserPlusIcon,
   XMarkIcon,
-  ExclamationTriangleIcon,
   EyeIcon,
   EyeSlashIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { SearchInput } from '../components/SearchInput';
 import { StatusBadge } from '../components/StatusBadge';
@@ -40,6 +40,7 @@ const DEFAULT_FORM = {
 
 export default function KelolaPengguna() {
   const { user: currentUser } = useAuth();
+  const toast = useToast();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -52,13 +53,11 @@ export default function KelolaPengguna() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deletingUser, setDeletingUser] = useState(null);
-  const [error, setError] = useState('');
 
   useEffect(() => {
     let ignore = false;
     const timer = setTimeout(async () => {
       setLoading(true);
-      setError('');
       try {
         const result = await getUsers(search);
         if (!ignore) {
@@ -67,7 +66,7 @@ export default function KelolaPengguna() {
       } catch (err) {
         console.error('Gagal memuat pengguna:', err);
         if (!ignore) {
-          setError('Gagal memuat data pengguna. Periksa koneksi anda.');
+          toast.error('Gagal memuat data pengguna. Periksa koneksi Anda.');
           setUsers([]);
         }
       } finally {
@@ -81,22 +80,21 @@ export default function KelolaPengguna() {
       ignore = true;
       clearTimeout(timer);
     };
-  }, [search]);
+  }, [search, toast]);
 
   const refreshUsers = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
       const result = await getUsers(search);
       setUsers(result.data);
     } catch (err) {
       console.error('Gagal memuat pengguna:', err);
-      setError('Gagal memuat data pengguna. Pastikan server berjalan.');
+      toast.error('Gagal memuat data pengguna. Pastikan server berjalan.');
       setUsers([]);
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [search, toast]);
 
   const openCreateModal = () => {
     setEditingUser(null);
@@ -207,8 +205,10 @@ export default function KelolaPengguna() {
     try {
       if (editingUser) {
         await updateUser(editingUser.id, payload);
+        toast.success(`Pengguna ${payload.username} berhasil diperbarui.`);
       } else {
         await createUser(payload);
+        toast.success(`Pengguna ${payload.username} berhasil ditambahkan.`);
       }
       closeModal();
       refreshUsers();
@@ -216,6 +216,7 @@ export default function KelolaPengguna() {
       const parsed = extractApiError(err, 'Gagal menyimpan data pengguna. Coba lagi.');
       setFormError(parsed.message);
       setFieldErrors(parsed.fieldErrors);
+      toast.error(parsed.message);
     } finally {
       setSubmitting(false);
     }
@@ -229,10 +230,13 @@ export default function KelolaPengguna() {
     if (!deletingUser) return;
     try {
       await deleteUser(deletingUser.id);
+      toast.success(`Pengguna ${deletingUser.username} berhasil dihapus.`);
       setDeletingUser(null);
       refreshUsers();
     } catch (err) {
       console.error('Gagal menghapus pengguna:', err);
+      const parsed = extractApiError(err, 'Gagal menghapus pengguna.');
+      toast.error(parsed.message);
       setDeletingUser(null);
     }
   };
@@ -246,18 +250,7 @@ export default function KelolaPengguna() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Kelola Pengguna"
-        subtitle="Manajemen akun staf & admin"
-        role={currentUser?.role}
-      />
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-          <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-yellow-600" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <PageHeader title="Kelola Pengguna" role={currentUser?.role} />
 
       {/* Card */}
       <div className="overflow-hidden rounded-xl border border-mediva-border-soft bg-white shadow-sm">

@@ -6,6 +6,7 @@ import {
   ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { StatCard } from '../components/StatCard';
 import { Panel } from '../components/Panel';
@@ -31,14 +32,13 @@ const EMPTY_STATS = {
 
 export function DashboardStaf() {
   const { user } = useAuth();
+  const toast = useToast();
   const [stats, setStats] = useState(EMPTY_STATS);
   const [loading, setLoading] = useState(true);
   const [chartVersion, setChartVersion] = useState(0);
-  const [error, setError] = useState('');
 
   const loadDashboard = useCallback(async (dateRange = {}) => {
     setLoading(true);
-    setError('');
     try {
       const data = await getDashboardStats(dateRange);
       setStats(data);
@@ -46,11 +46,11 @@ export function DashboardStaf() {
     } catch (err) {
       console.error('Gagal memuat dashboard staf:', err);
       const parsed = extractApiError(err, 'Gagal memuat data dashboard. Pastikan server backend berjalan.');
-      setError(parsed.message);
+      toast.error(parsed.message);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -76,18 +76,7 @@ export function DashboardStaf() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Dashboard Staff"
-        subtitle="Pantauan aktivitas operasional dari database"
-        role={user?.role}
-      />
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-          <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-yellow-600" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <PageHeader title="Dashboard Staff" role={user?.role} />
 
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         {statCards.map((stat) => (

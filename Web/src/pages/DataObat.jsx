@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { SearchInput } from '../components/SearchInput';
 import { DataTable } from '../components/DataTable';
@@ -39,26 +39,25 @@ const columns = [
 
 export default function DataObat() {
   const { user } = useAuth();
+  const toast = useToast();
 
   const [obats, setObats] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
 
   const loadObats = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
       const result = await getObats({ search, per_page: 50 });
       setObats(result.items ?? []);
     } catch (err) {
       console.error('Gagal memuat obat:', err);
-      setError('Gagal memuat data obat. Pastikan server backend berjalan.');
+      toast.error('Gagal memuat data obat. Pastikan server backend berjalan.');
       setObats([]);
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [search, toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -75,14 +74,7 @@ export default function DataObat() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Data Obat" subtitle="Daftar obat (read-only untuk admin)" role={user?.role} />
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-          <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-yellow-600" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <PageHeader title="Data Obat" role={user?.role} />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <SearchInput value={search} onChange={setSearch} placeholder="Telusuri nama obat" className="w-full sm:w-80 lg:w-1/3" />

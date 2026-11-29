@@ -5,14 +5,13 @@ import {
   MinusIcon,
   TrashIcon,
   CheckCircleIcon,
-  ExclamationCircleIcon,
   ExclamationTriangleIcon,
-  XMarkIcon,
   BanknotesIcon,
   QrCodeIcon,
   ShoppingBagIcon,
 } from "@heroicons/react/24/outline";
 import { useAuth } from "../hooks/useAuth";
+import { useToast } from "../hooks/useToast";
 import { PageHeader } from "../components/PageHeader";
 import { ProductGridSkeleton } from "../components/Skeleton";
 import { extractApiError } from "../utils/errorHelper";
@@ -37,6 +36,7 @@ const formatRupiah = (value) =>
 
 export default function Kasir() {
   const { user } = useAuth();
+  const toast = useToast();
 
   const [medicines, setMedicines] = useState([]);
   const [cart, setCart] = useState(() => getCart());
@@ -48,7 +48,6 @@ export default function Kasir() {
 
   const [loadingMedicines, setLoadingMedicines] = useState(true);
   const [loadingPayment, setLoadingPayment] = useState(false);
-  const [error, setError] = useState("");
   const [success, setSuccess] = useState(null);
 
   const loadMedicines = useCallback(async () => {
@@ -61,11 +60,11 @@ export default function Kasir() {
         err,
         "Katalog obat belum dapat dimuat. Pastikan server backend berjalan."
       );
-      setError(parsed.message);
+      toast.error(parsed.message);
     } finally {
       setLoadingMedicines(false);
     }
-  }, [search, jenisFilter]);
+  }, [search, jenisFilter, toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -106,21 +105,19 @@ export default function Kasir() {
 
   const handleSelectMethod = (method) => {
     setPaymentMethod(method);
-    setError("");
     if (method === "qris") {
       setAmountReceived("");
     }
   };
 
   const handleAddMedicine = (medicine) => {
-    setError("");
     try {
       if (!medicine.id) throw new Error("ID obat tidak ditemukan.");
       if (medicine.stok < 1) throw new Error("Stok obat sedang kosong.");
       addToCart(medicine, 1);
       refreshCart();
     } catch (err) {
-      setError(err.message || "Obat gagal ditambahkan ke keranjang.");
+      toast.error(err.message || "Obat gagal ditambahkan ke keranjang.");
     }
   };
 
@@ -129,34 +126,30 @@ export default function Kasir() {
     if (!item || qty < 1) return;
 
     if (qty > Number(item.stok)) {
-      setError(`Jumlah obat melebihi stok yang tersedia (${item.stok}).`);
+      toast.warning(`Jumlah obat melebihi stok yang tersedia (${item.stok}).`);
       return;
     }
 
     updateCartQuantity(id, qty);
     refreshCart();
-    setError("");
   };
 
   const handleRemove = (id) => {
     removeFromCart(id);
     refreshCart();
-    setError("");
   };
 
   const handleClearCart = () => {
     clearCart();
     setCart([]);
     setAmountReceived("");
-    setError("");
   };
 
   const handlePayment = async (event) => {
     event.preventDefault();
-    setError("");
 
     if (cart.length === 0) {
-      setError("Keranjang masih kosong. Pilih obat terlebih dahulu.");
+      toast.warning("Keranjang masih kosong. Pilih obat terlebih dahulu.");
       return;
     }
 
@@ -167,17 +160,17 @@ export default function Kasir() {
         Number(item.qty) > Number(item.stok)
     );
     if (invalidItem) {
-      setError("Periksa kembali jumlah dan stok obat di keranjang.");
+      toast.warning("Periksa kembali jumlah dan stok obat di keranjang.");
       return;
     }
 
     if (paymentMethod === "cash") {
       if (!amountReceived || received <= 0) {
-        setError("Masukkan nominal uang yang diterima.");
+        toast.warning("Masukkan nominal uang yang diterima.");
         return;
       }
       if (received < total) {
-        setError("Uang yang diterima belum mencukupi total pembayaran.");
+        toast.warning("Uang yang diterima belum mencukupi total pembayaran.");
         return;
       }
     }
@@ -212,6 +205,7 @@ export default function Kasir() {
         items: snapshotItems,
       });
 
+      toast.success(`Transaksi ${data.order_code} berhasil disimpan.`);
       clearCart();
       setCart([]);
       setAmountReceived("");
@@ -221,7 +215,7 @@ export default function Kasir() {
         err,
         "Transaksi gagal disimpan. Periksa kembali koneksi dan stok obat."
       );
-      setError(parsed.message);
+      toast.error(parsed.message);
     } finally {
       setLoadingPayment(false);
     }
@@ -229,26 +223,7 @@ export default function Kasir() {
 
   return (
     <div className="min-h-[calc(100vh-4rem)] w-full text-mediva-text">
-      <PageHeader
-        title="Kasir Offline"
-        subtitle="Penjualan langsung di Apotek (Tunai & QRIS)"
-        role={user?.role}
-      />
-
-      {error && (
-        <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <ExclamationCircleIcon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="flex-1">{error}</span>
-          <button
-            type="button"
-            onClick={() => setError("")}
-            aria-label="Tutup pesan"
-            className="rounded p-0.5 hover:bg-red-100"
-          >
-            <XMarkIcon className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
+      <PageHeader title="Kasir Offline" role={user?.role} />
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_370px]">
         {/* KATALOG OBAT */}

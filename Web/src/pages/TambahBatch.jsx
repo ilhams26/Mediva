@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { Button } from '../components/Button';
 import { getObats } from '../services/medicineService';
@@ -11,12 +12,12 @@ const MAX_JUMLAH_STOK = 1000000;
 
 export default function TambahBatch() {
     const { user } = useAuth();
+    const toast = useToast();
     const navigate = useNavigate();
 
     const [obats, setObats] = useState([]);
     const [form, setForm] = useState({ obat_id: '', batch_number: '', expired_date: '', jumlah_awal: '1' });
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
     const [fieldErrors, setFieldErrors] = useState({});
 
     useEffect(() => {
@@ -42,7 +43,6 @@ export default function TambahBatch() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        setError('');
 
         const errors = {};
         if (!form.obat_id) errors.obat_id = 'Obat wajib dipilih.';
@@ -58,7 +58,7 @@ export default function TambahBatch() {
 
         if (Object.keys(errors).length > 0) {
             setFieldErrors(errors);
-            setError(Object.values(errors)[0]);
+            toast.warning(Object.values(errors)[0]);
             return;
         }
 
@@ -71,10 +71,11 @@ export default function TambahBatch() {
                 expired_date: form.expired_date,
                 jumlah_awal: jumlahAwal,
             });
+            toast.success(`Batch ${form.batch_number.trim()} berhasil ditambahkan.`);
             navigate('/stok');
         } catch (err) {
             const parsed = extractApiError(err, 'Gagal menyimpan batch. Coba lagi.');
-            setError(parsed.message);
+            toast.error(parsed.message);
             setFieldErrors(parsed.fieldErrors);
         } finally {
             setLoading(false);
@@ -90,11 +91,9 @@ export default function TambahBatch() {
 
     return (
         <div className="space-y-6">
-            <PageHeader title="Tambah Batch" subtitle="Menambah stok batch baru" role={user?.role} />
+            <PageHeader title="Tambah Batch" role={user?.role} />
 
             <div className="rounded-xl bg-white p-6 shadow-sm">
-                {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">{error}</div>}
-
                 <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
                         <label className="mb-1 block text-xs font-medium text-gray-600">Obat <span className="text-red-500">*</span></label>

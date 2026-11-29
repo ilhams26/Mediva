@@ -15,6 +15,7 @@ class AdjustBatchRequest extends FormRequest
     {
         return [
             'jumlah_sisa' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'keterangan' => ['nullable', 'string', 'max:255'],
         ];
     }
 
@@ -25,6 +26,7 @@ class AdjustBatchRequest extends FormRequest
             'jumlah_sisa.integer' => 'Jumlah sisa harus berupa bilangan bulat.',
             'jumlah_sisa.min' => 'Jumlah stok tidak boleh negatif.',
             'jumlah_sisa.max' => 'Jumlah stok maksimal 1.000.000.',
+            'keterangan.max' => 'Alasan penyesuaian maksimal 255 karakter.',
         ];
     }
 }

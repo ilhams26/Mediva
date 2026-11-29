@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExclamationTriangleIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { TrashIcon } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { SearchInput } from '../components/SearchInput';
 import { Button } from '../components/Button';
@@ -41,12 +42,12 @@ const columns = [
 
 export function KelolaObat() {
   const { user } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const isStaf = user?.role === 'staf';
 
   const [obats, setObats] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState(null);
@@ -55,20 +56,19 @@ export function KelolaObat() {
 
   const loadObats = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
       const result = await getObats({ search, page, per_page: 15 });
       setObats(result.items ?? []);
       setPagination(result.pagination ?? null);
     } catch (err) {
       console.error('Gagal memuat obat:', err);
-      setError('Gagal memuat data obat. Pastikan server backend berjalan.');
+      toast.error('Gagal memuat data obat. Pastikan server backend berjalan.');
       setObats([]);
       setPagination(null);
     } finally {
       setLoading(false);
     }
-  }, [search, page]);
+  }, [search, page, toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -92,11 +92,12 @@ export function KelolaObat() {
     setDeleting(true);
     try {
       await deleteObat(deletingObat.id);
+      toast.success(`Obat ${deletingObat.nama} berhasil dinonaktifkan.`);
       setDeletingObat(null);
       await loadObats();
     } catch (err) {
       console.error('Gagal menonaktifkan obat:', err);
-      setError('Gagal menonaktifkan obat.');
+      toast.error('Gagal menonaktifkan obat.');
       setDeletingObat(null);
     } finally {
       setDeleting(false);
@@ -109,18 +110,7 @@ export function KelolaObat() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={isStaf ? 'Kelola Obat' : 'Data Obat'}
-        subtitle="Manajemen data obat di sistem"
-        role={user?.role}
-      />
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-          <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-yellow-600" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+      <PageHeader title={isStaf ? 'Kelola Obat' : 'Data Obat'} role={user?.role} />
 
       <div className="flex flex-wrap items-center justify-between gap-4">
         <SearchInput

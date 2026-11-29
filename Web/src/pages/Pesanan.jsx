@@ -13,6 +13,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { SearchInput } from '../components/SearchInput';
 import { StatusBadge } from '../components/StatusBadge';
@@ -65,9 +66,9 @@ const resolveImageUrl = (raw) => {
 
 export default function Pesanan() {
   const { user } = useAuth();
+  const toast = useToast();
 
   const [activeTab, setActiveTab] = useState('orders');
-  const [feedback, setFeedback] = useState({ type: '', message: '' });
 
   // --- Orders State ---
   const [orders, setOrders] = useState([]);
@@ -79,11 +80,11 @@ export default function Pesanan() {
   const [orderPagination, setOrderPagination] = useState(null);
   const [detailOrder, setDetailOrder] = useState(null);
 
-  // --- Resep State ---
+  // --- Resep State (default: belum divalidasi / menunggu_validasi) ---
   const [reseps, setReseps] = useState([]);
   const [resepsLoading, setResepsLoading] = useState(true);
   const [resepSearch, setResepSearch] = useState('');
-  const [resepStatusFilter, setResepStatusFilter] = useState('');
+  const [resepStatusFilter, setResepStatusFilter] = useState('menunggu_validasi');
   const [resepPage, setResepPage] = useState(1);
   const [resepPagination, setResepPagination] = useState(null);
   const [pendingResepCount, setPendingResepCount] = useState(0);
@@ -109,12 +110,12 @@ export default function Pesanan() {
     } catch (err) {
       console.error('Gagal memuat daftar pesanan:', err);
       const parsed = extractApiError(err, 'Gagal memuat data pesanan. Pastikan server backend berjalan.');
-      setFeedback({ type: 'error', message: parsed.message });
+      toast.error(parsed.message);
       setOrders([]);
     } finally {
       setOrdersLoading(false);
     }
-  }, [orderSearch, sourceFilter, statusFilter, orderPage]);
+  }, [orderSearch, sourceFilter, statusFilter, orderPage, toast]);
 
   const loadReseps = useCallback(async () => {
     setResepsLoading(true);
@@ -135,12 +136,12 @@ export default function Pesanan() {
     } catch (err) {
       console.error('Gagal memuat daftar resep:', err);
       const parsed = extractApiError(err, 'Gagal memuat data resep. Pastikan server backend berjalan.');
-      setFeedback({ type: 'error', message: parsed.message });
+      toast.error(parsed.message);
       setReseps([]);
     } finally {
       setResepsLoading(false);
     }
-  }, [resepSearch, resepStatusFilter, resepPage]);
+  }, [resepSearch, resepStatusFilter, resepPage, toast]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -159,7 +160,6 @@ export default function Pesanan() {
   const executeConfirmedAction = async () => {
     if (!confirmAction) return;
     setActionLoading(true);
-    setFeedback({ type: '', message: '' });
 
     try {
       if (confirmAction.kind === 'order_status') {
@@ -170,17 +170,15 @@ export default function Pesanan() {
             : confirmAction.nextStatus === 'selesai'
               ? 'Selesai'
               : 'Dibatalkan';
-        setFeedback({
-          type: 'success',
-          message: `Status pesanan ${confirmAction.target.order_code} berhasil diubah menjadi ${statusLabel}.`,
-        });
+        toast.success(
+          `Status pesanan ${confirmAction.target.order_code} berhasil diubah menjadi ${statusLabel}.`
+        );
         await loadOrders();
       } else if (confirmAction.kind === 'confirm_payment') {
         await confirmOrderPayment(confirmAction.target.id);
-        setFeedback({
-          type: 'success',
-          message: `Pembayaran pesanan ${confirmAction.target.order_code} berhasil dikonfirmasi lunas.`,
-        });
+        toast.success(
+          `Pembayaran pesanan ${confirmAction.target.order_code} berhasil dikonfirmasi lunas.`
+        );
         await loadOrders();
       } else if (confirmAction.kind === 'cancel_order') {
         if (confirmAction.target.status === 'diproses') {
@@ -188,24 +186,18 @@ export default function Pesanan() {
         } else {
           await updateOrderStatus(confirmAction.target.id, 'dibatalkan');
         }
-        setFeedback({
-          type: 'success',
-          message: `Pesanan ${confirmAction.target.order_code} berhasil dibatalkan.`,
-        });
+        toast.success(`Pesanan ${confirmAction.target.order_code} berhasil dibatalkan.`);
         await loadOrders();
       } else if (confirmAction.kind === 'validate_resep') {
         await validateResep(confirmAction.target.id, confirmAction.nextStatus);
         const label = confirmAction.nextStatus === 'disetujui' ? 'disetujui' : 'ditolak';
-        setFeedback({
-          type: 'success',
-          message: `Resep RSP-${String(confirmAction.target.id).padStart(3, '0')} berhasil ${label}.`,
-        });
+        toast.success(`Resep RSP-${String(confirmAction.target.id).padStart(3, '0')} berhasil ${label}.`);
         await loadReseps();
       }
       setConfirmAction(null);
     } catch (err) {
       const parsed = extractApiError(err, 'Gagal memproses aksi. Silakan coba lagi.');
-      setFeedback({ type: 'error', message: parsed.message });
+      toast.error(parsed.message);
       setConfirmAction(null);
     } finally {
       setActionLoading(false);
@@ -291,38 +283,7 @@ export default function Pesanan() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Pesanan & Validasi Resep"
-        subtitle="Kelola antrean pesanan mobile, riwayat POS, dan validasi resep obat keras"
-        role={user?.role}
-      />
-
-      {feedback.message && (
-        <div
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
-            feedback.type === 'success'
-              ? 'border-green-200 bg-green-50 text-green-800'
-              : 'border-red-200 bg-red-50 text-red-800'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {feedback.type === 'success' ? (
-              <CheckCircleIcon className="h-5 w-5 shrink-0 text-green-600" aria-hidden="true" />
-            ) : (
-              <ExclamationTriangleIcon className="h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedback({ type: '', message: '' })}
-            aria-label="Tutup notifikasi"
-            className="rounded p-1 hover:bg-black/5"
-          >
-            <XMarkIcon className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
+      <PageHeader title="Pesanan & Validasi Resep" role={user?.role} />
 
       {/* Tab Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">

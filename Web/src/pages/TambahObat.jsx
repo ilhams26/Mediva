@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { Button } from '../components/Button';
 import { getKategoris } from '../services/kategoriService';
@@ -29,12 +30,12 @@ const formatRupiah = (value) =>
 
 export default function TambahObat() {
   const { user } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [kategoris, setKategoris] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
@@ -97,12 +98,11 @@ export default function TambahObat() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
 
     const errors = validateForm();
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
-      setError(Object.values(errors)[0]);
+      toast.warning(Object.values(errors)[0]);
       return;
     }
 
@@ -119,10 +119,11 @@ export default function TambahObat() {
         foto: form.foto || null,
         is_active: true,
       });
+      toast.success(`Obat ${form.nama.trim()} berhasil ditambahkan.`);
       navigate('/obat');
     } catch (err) {
       const parsed = extractApiError(err, 'Gagal menyimpan obat. Periksa kembali data input Anda.');
-      setError(parsed.message);
+      toast.error(parsed.message);
       setFieldErrors(parsed.fieldErrors);
     } finally {
       setLoading(false);
@@ -138,15 +139,9 @@ export default function TambahObat() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Tambah Obat" subtitle="Tambah data obat baru" role={user?.role} />
+      <PageHeader title="Tambah Obat" role={user?.role} />
 
       <div className="rounded-xl bg-white p-6 shadow-sm">
-        {error && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
         <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-600">
