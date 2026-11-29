@@ -18,8 +18,9 @@ class PaymentController extends Controller
     }
 
     /**
-     * POST /api/orders/{id}/pay — Buat token Midtrans Snap untuk order.
-     * Role: pembeli (miliknya) atau staf/admin (kasir/ambil pesanan).
+     * POST /api/orders/{id}/pay — Buat token Midtrans Snap untuk Mobile Order.
+     * Role: pembeli (miliknya) atau staf operasional. Admin ditolak.
+     * Transaksi POS dan QRIS manual TIDAK boleh memakai Midtrans.
      */
     public function initiate(Request $request, int $id): JsonResponse
     {
@@ -32,10 +33,17 @@ class PaymentController extends Controller
         }
 
         $isOwner = $user->role === 'pembeli' && (int) $order->user_id === (int) $user->id;
-        $isStaff = in_array($user->role, ['staf', 'admin'], true);
+        $isStaff = $user->role === 'staf';
 
-        if (! $isOwner && ! $isStaff) {
-            return $this->forbidden('Akses ditolak. Anda tidak memiliki izin untuk membayar order ini.');
+        if (!$isOwner && !$isStaff) {
+            return $this->forbidden('Akses ditolak. Anda tidak memiliki izin untuk memproses pembayaran order ini.');
+        }
+
+        if ($order->order_source !== 'mobile' || $order->metode_pembayaran !== 'midtrans') {
+            return $this->error(
+                'Pembayaran Midtrans hanya berlaku untuk Mobile Order dengan metode pembayaran Midtrans.',
+                422
+            );
         }
 
         try {

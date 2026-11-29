@@ -5,21 +5,56 @@ import {
   CheckCircleIcon,
   ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+} from 'recharts';
 import { useAuth } from '../hooks/useAuth';
 import { PageHeader } from '../components/PageHeader';
 import { StatCard } from '../components/StatCard';
 import { Panel } from '../components/Panel';
 import { ChartDateFilter } from '../components/ChartDateFilter';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
-const mockStatsAdmin = [
-  { label: 'Pendapatan Bulan Ini', value: 'Rp 12.400.000', icon: BanknotesIcon },
-  { label: 'Total Obat Real', value: '1.240', icon: CubeIcon },
-  { label: 'Pesanan Selesai', value: '89', icon: CheckCircleIcon },
-  { label: 'Obat Menipis', value: '8', icon: ExclamationTriangleIcon },
+const previewStatsAdmin = [
+  {
+    label: 'Pendapatan Bulan Ini',
+    value: 'Rp 12.400.000',
+    icon: BanknotesIcon,
+    tone: 'primary',
+    helperText: 'Data simulasi (Fase 9)',
+  },
+  {
+    label: 'Total Obat Real',
+    value: '1.240',
+    icon: CubeIcon,
+    tone: 'primary',
+    helperText: 'Unit tersedia di batch aktif',
+  },
+  {
+    label: 'Pesanan Selesai',
+    value: '89',
+    icon: CheckCircleIcon,
+    tone: 'success',
+    helperText: 'Mobile & POS terkonfirmasi',
+  },
+  {
+    label: 'Obat Menipis',
+    value: '8',
+    icon: ExclamationTriangleIcon,
+    tone: 'warning',
+    helperText: 'Perlu perhatian pengadaan',
+  },
 ];
 
-const mockDefaultChartData = [
+const defaultChartData = [
   { tanggal: '21 Sep', transaksi: 120 },
   { tanggal: '22 Sep', transaksi: 200 },
   { tanggal: '23 Sep', transaksi: 150 },
@@ -29,15 +64,15 @@ const mockDefaultChartData = [
   { tanggal: '27 Sep', transaksi: 220 },
 ];
 
-const mockDonutData = [
-  { name: 'Transfer', value: 45, fill: '#1565c0' },
-  { name: 'Cash', value: 35, fill: '#42a5f5' },
-  { name: 'QRIS', value: 20, fill: '#90caf9' },
+const donutData = [
+  { name: 'Midtrans', value: 45, fill: '#1565c0' },
+  { name: 'Tunai', value: 35, fill: '#42a5f5' },
+  { name: 'QRIS Manual', value: 20, fill: '#90caf9' },
 ];
 
 export function DashboardAdmin() {
   const { user } = useAuth();
-  const [chartData, setChartData] = useState(mockDefaultChartData);
+  const [chartData, setChartData] = useState(defaultChartData);
 
   const handleFilter = (startStr, endStr) => {
     const start = new Date(startStr);
@@ -70,77 +105,121 @@ export function DashboardAdmin() {
       curr.setDate(curr.getDate() + step);
     }
 
-    setChartData(result.length > 0 ? result : mockDefaultChartData);
+    setChartData(result.length > 0 ? result : defaultChartData);
   };
 
   const handleReset = () => {
-    setChartData(mockDefaultChartData);
+    setChartData(defaultChartData);
   };
 
   return (
     <div className="space-y-6">
-      <PageHeader 
-        title="Dashboard Admin" 
-        subtitle="Pantauan aktivitas hari ini"
+      <PageHeader
+        title="Dashboard Admin"
+        subtitle="Pantauan ringkasan operasional dan metode pembayaran"
         role={user?.role}
       />
-      
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {mockStatsAdmin.map((stat) => (
-          <StatCard 
+
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        {previewStatsAdmin.map((stat) => (
+          <StatCard
             key={stat.label}
             label={stat.label}
             value={stat.value}
             icon={stat.icon}
+            tone={stat.tone}
+            helperText={stat.helperText}
           />
         ))}
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Panel 
+        <Panel
           title="Grafik Transaksi"
+          subtitle="Tren jumlah transaksi berdasarkan rentang tanggal"
           action={<ChartDateFilter onFilter={handleFilter} onReset={handleReset} />}
           className="lg:col-span-2"
         >
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#d6e8fa" />
-              <XAxis dataKey="tanggal" tick={{ fontSize: 10, fill: '#4a6f9c' }} />
-              <YAxis tick={{ fontSize: 10, fill: '#4a6f9c' }} />
-              <Tooltip />
-              <Bar 
-                dataKey="transaksi" 
-                fill="#42a5f5" 
-                radius={[8, 8, 0, 0]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+          <div className="h-[240px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#d6e8fa" vertical={false} />
+                <XAxis
+                  dataKey="tanggal"
+                  tick={{ fontSize: 11, fill: '#4a6f9c' }}
+                  axisLine={{ stroke: '#d6e8fa' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#4a6f9c' }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    borderRadius: '10px',
+                    border: '1px solid #d6e8fa',
+                    boxShadow: '0 8px 20px rgba(15, 51, 102, 0.08)',
+                    fontSize: '12px',
+                    color: '#0d2f5e',
+                  }}
+                />
+                <Bar
+                  dataKey="transaksi"
+                  name="Transaksi"
+                  fill="#42a5f5"
+                  radius={[8, 8, 0, 0]}
+                  maxBarSize={42}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </Panel>
 
-        <Panel title="Metode Pembayaran" className="lg:col-span-1">
-          <ResponsiveContainer width="100%" height={170}>
-            <PieChart>
-              <Pie
-                data={mockDonutData}
-                cx="50%"
-                cy="50%"
-                innerRadius={55}
-                outerRadius={85}
-                dataKey="value"
-                label={false}
-              >
-                {mockDonutData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.fill} />
-                ))}
-              </Pie>
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="mt-4 space-y-2">
-            {mockDonutData.map((item) => (
-              <div key={item.name} className="flex items-center gap-2">
-                <div className="h-3 w-3 rounded-full" style={{ backgroundColor: item.fill }}></div>
-                <span className="text-xs text-mediva-muted">{item.name}</span>
-                <span className="ml-auto text-xs font-semibold text-mediva-text">{item.value}%</span>
+        <Panel
+          title="Metode Pembayaran"
+          subtitle="Proporsi pembayaran transaksi"
+          className="lg:col-span-1"
+        >
+          <div className="h-[180px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={donutData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={52}
+                  outerRadius={80}
+                  paddingAngle={2}
+                  dataKey="value"
+                  label={false}
+                >
+                  {donutData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.fill} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value) => [`${value}%`, 'Proporsi']}
+                  contentStyle={{
+                    borderRadius: '10px',
+                    border: '1px solid #d6e8fa',
+                    fontSize: '12px',
+                  }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="mt-4 space-y-2.5 border-t border-mediva-border-soft pt-4">
+            {donutData.map((item) => (
+              <div key={item.name} className="flex items-center gap-2.5 text-xs">
+                <span
+                  className="h-3 w-3 shrink-0 rounded-full"
+                  style={{ backgroundColor: item.fill }}
+                  aria-hidden="true"
+                />
+                <span className="font-medium text-mediva-muted">{item.name}</span>
+                <span className="ml-auto font-bold text-mediva-text">{item.value}%</span>
               </div>
             ))}
           </div>

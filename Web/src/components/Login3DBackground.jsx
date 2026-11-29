@@ -11,15 +11,26 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return undefined;
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      // Fallback bersih bila WebGL tidak didukung browser/perangkat
+      return undefined;
+    }
 
     const V3 = THREE.Vector3;
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
     const scene = new THREE.Scene();
@@ -76,10 +87,10 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
     ];
 
     const caps = [];
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 20; i++) {
       const p = pairs[i % pairs.length];
       const c = capsule(p[0], p[1]);
-      const s = 0.5 + Math.random() * 0.8;
+      const s = 0.5 + Math.random() * 0.7;
       c.scale.setScalar(s);
       c.position.set(
         (Math.random() - 0.5) * 22,
@@ -98,7 +109,7 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
     }
 
     /* ---------- Partikel Bintang ---------- */
-    const N = 240;
+    const N = 180;
     const pos = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 24;
@@ -130,34 +141,12 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
         size: 0.3,
         color: 0x42a5f5,
         transparent: true,
-        opacity: 0.75,
+        opacity: 0.7,
         alphaTest: 0.05,
         depthWrite: false,
       })
     );
     bg.add(pts);
-
-    const pos2 = new Float32Array(80 * 3);
-    for (let i = 0; i < 80; i++) {
-      pos2[i * 3] = (Math.random() - 0.5) * 24;
-      pos2[i * 3 + 1] = (Math.random() - 0.5) * 12;
-      pos2[i * 3 + 2] = -10 + Math.random() * 12;
-    }
-    const pg2 = new THREE.BufferGeometry();
-    pg2.setAttribute('position', new THREE.BufferAttribute(pos2, 3));
-    const pts2 = new THREE.Points(
-      pg2,
-      new THREE.PointsMaterial({
-        map: starTex,
-        size: 0.36,
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.85,
-        alphaTest: 0.05,
-        depthWrite: false,
-      })
-    );
-    bg.add(pts2);
 
     /* ---------- Robot Mediva AI ---------- */
     const robot = new THREE.Group();
@@ -171,7 +160,7 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       clearcoatRoughness: 0.2,
     });
     const blue = new THREE.MeshPhysicalMaterial({
-      color: 0x1976d2,
+      color: 0x1565c0,
       roughness: 0.3,
       metalness: 0.3,
       clearcoat: 0.8,
@@ -250,9 +239,9 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
     const ring1 = new THREE.Mesh(
       new THREE.TorusGeometry(2.7, 0.035, 12, 90),
       new THREE.MeshBasicMaterial({
-        color: 0x1e88e5,
+        color: 0x1565c0,
         transparent: true,
-        opacity: 0.5,
+        opacity: 0.45,
       })
     );
     ring1.position.set(0, 3.1, -0.8);
@@ -307,19 +296,24 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       camera.aspect = W / H;
       camera.updateProjectionMatrix();
       wpp = (2 * 10 * Math.tan(THREE.MathUtils.degToRad(22.5))) / H;
-      rp = Math.max(38, Math.min(54, H * 0.075, W * 0.13));
+      rp = Math.max(32, Math.min(52, H * 0.068, W * 0.12));
       poseArms(Math.min(2.4, (360 * 0.34) / rp));
     }
 
     function place() {
+      // Sembunyikan robot pada layar sangat pendek agar tidak menutupi form login
+      if (H < 560) {
+        robot.visible = false;
+        return;
+      }
+      robot.visible = true;
+
       if (stageRef?.current) {
         const r = stageRef.current.getBoundingClientRect();
-        // r.top adalah posisi tepi atas card dalam px dari atas layar
-        // Robot diposisikan tepat bertengger di atas card
         const cardTopY = (H / 2 - r.top) * wpp;
         robot.position.set(
           (r.left + r.width / 2 - W / 2) * wpp,
-          cardTopY + 0.15,
+          cardTopY + 0.12,
           0
         );
       } else {
@@ -335,9 +329,19 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       my = (e.clientY / H) * 2 - 1;
     };
 
-    window.addEventListener('resize', layout);
-    window.addEventListener('pointermove', handlePointerMove);
+    const handleResize = () => {
+      layout();
+      place();
+      renderer.render(scene, camera);
+    };
+
+    window.addEventListener('resize', handleResize);
+    if (!prefersReducedMotion) {
+      window.addEventListener('pointermove', handlePointerMove);
+    }
     layout();
+    place();
+    renderer.render(scene, camera);
 
     let animId;
     let t = 0;
@@ -350,8 +354,7 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       const currentEyesClosed = stateRef.current.eyesClosed;
 
       head.rotation.y += (mx * 0.55 - head.rotation.y) * 0.08;
-      head.rotation.x +=
-        (-my * 0.3 + currentLookDown - head.rotation.x) * 0.08;
+      head.rotation.x += (-my * 0.3 + currentLookDown - head.rotation.x) * 0.08;
 
       head.position.y = 3.1 + Math.sin(t * 1.6) * 0.04;
       torso.scale.y = 1.05 + Math.sin(t * 1.6) * 0.01;
@@ -383,19 +386,19 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       }
       a.needsUpdate = true;
 
-      pts.material.opacity = 0.6 + Math.sin(t * 2) * 0.2;
-      pts2.material.opacity = 0.7 + Math.sin(t * 2.7) * 0.25;
-      pts2.rotation.z = t * 0.01;
+      pts.material.opacity = 0.55 + Math.sin(t * 2) * 0.2;
 
       place();
       renderer.render(scene, camera);
     }
 
-    loop();
+    if (!prefersReducedMotion) {
+      loop();
+    }
 
     return () => {
-      cancelAnimationFrame(animId);
-      window.removeEventListener('resize', layout);
+      if (animId) cancelAnimationFrame(animId);
+      window.removeEventListener('resize', handleResize);
       window.removeEventListener('pointermove', handlePointerMove);
       renderer.dispose();
     };
@@ -403,13 +406,12 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
 
   return (
     <>
-      {/* Aurora glow blobs */}
-      <div className="aurora-blob-1 pointer-events-none fixed -left-[120px] -top-[160px] z-0 h-[520px] w-[520px] rounded-full bg-[#42a5f5] opacity-40 blur-[90px]" />
-      <div className="aurora-blob-2 pointer-events-none fixed -bottom-[160px] -right-[100px] z-0 h-[460px] w-[460px] rounded-full bg-[#64b5f6] opacity-45 blur-[90px]" />
+      <div className="aurora-blob-1 pointer-events-none fixed -left-[120px] -top-[160px] z-0 h-[520px] w-[520px] rounded-full bg-mediva-accent opacity-35 blur-[90px]" />
+      <div className="aurora-blob-2 pointer-events-none fixed -bottom-[160px] -right-[100px] z-0 h-[460px] w-[460px] rounded-full bg-mediva-border opacity-40 blur-[90px]" />
 
-      {/* 3D WebGL Canvas */}
       <canvas
         ref={canvasRef}
+        aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-[1] h-full w-full"
       />
     </>

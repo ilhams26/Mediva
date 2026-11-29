@@ -4,15 +4,16 @@ import {
   FunnelIcon,
   ArrowPathIcon,
 } from '@heroicons/react/24/outline';
+import { Button } from './Button';
+
+function formatDateString(date) {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
 
 export function ChartDateFilter({ onFilter, onReset }) {
-  const formatDateString = (date) => {
-    const yyyy = date.getFullYear();
-    const mm = String(date.getMonth() + 1).padStart(2, '0');
-    const dd = String(date.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-  };
-
   const today = new Date();
   const defaultEndDate = formatDateString(today);
   const sevenDaysAgo = new Date();
@@ -24,6 +25,7 @@ export function ChartDateFilter({ onFilter, onReset }) {
   const [isFiltered, setIsFiltered] = useState(false);
 
   const handleApplyFilter = () => {
+    if (startDate && endDate && startDate > endDate) return;
     setIsFiltered(true);
     if (onFilter) {
       onFilter(startDate, endDate);
@@ -41,55 +43,55 @@ export function ChartDateFilter({ onFilter, onReset }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {/* Input Dari */}
-      <div className="flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/50 px-2.5 py-1 text-xs shadow-sm focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100 transition">
-        <CalendarDaysIcon className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-        <span className="text-[11px] font-semibold text-slate-500">Dari:</span>
+      <div className="flex items-center gap-1.5 rounded-mediva-sm border border-mediva-border-soft bg-mediva-page/60 px-2.5 py-1.5 text-xs transition-colors focus-within:border-mediva-primary focus-within:bg-white focus-within:ring-2 focus-within:ring-mediva-primary/20">
+        <CalendarDaysIcon className="h-4 w-4 shrink-0 text-mediva-primary" aria-hidden="true" />
+        <label htmlFor="chart-date-start" className="text-[11px] font-semibold text-mediva-muted">
+          Dari:
+        </label>
         <input
+          id="chart-date-start"
           type="date"
           value={startDate}
           max={endDate}
           onChange={(e) => setStartDate(e.target.value)}
-          className="bg-transparent text-xs font-semibold text-slate-700 outline-none"
+          className="bg-transparent text-xs font-semibold text-mediva-text outline-none"
         />
       </div>
 
-      <span className="text-xs font-semibold text-slate-400">—</span>
+      <span className="text-xs font-semibold text-mediva-muted" aria-hidden="true">
+        -
+      </span>
 
-      {/* Input Sampai */}
-      <div className="flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/50 px-2.5 py-1 text-xs shadow-sm focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100 transition">
-        <CalendarDaysIcon className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-        <span className="text-[11px] font-semibold text-slate-500">Sampai:</span>
+      <div className="flex items-center gap-1.5 rounded-mediva-sm border border-mediva-border-soft bg-mediva-page/60 px-2.5 py-1.5 text-xs transition-colors focus-within:border-mediva-primary focus-within:bg-white focus-within:ring-2 focus-within:ring-mediva-primary/20">
+        <CalendarDaysIcon className="h-4 w-4 shrink-0 text-mediva-primary" aria-hidden="true" />
+        <label htmlFor="chart-date-end" className="text-[11px] font-semibold text-mediva-muted">
+          Sampai:
+        </label>
         <input
+          id="chart-date-end"
           type="date"
           value={endDate}
           min={startDate}
           onChange={(e) => setEndDate(e.target.value)}
-          className="bg-transparent text-xs font-semibold text-slate-700 outline-none"
+          className="bg-transparent text-xs font-semibold text-mediva-text outline-none"
         />
       </div>
 
-      {/* Filter Button */}
-      <button
-        type="button"
-        onClick={handleApplyFilter}
-        className="flex h-8 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 active:scale-95"
-      >
-        <FunnelIcon className="h-3.5 w-3.5" />
+      <Button size="sm" onClick={handleApplyFilter}>
+        <FunnelIcon className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Filter</span>
-      </button>
+      </Button>
 
-      {/* Reset Button (Muncul jika sudah klik filter) */}
       {isFiltered && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={handleReset}
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 active:scale-95"
           title="Reset ke rentang default"
         >
-          <ArrowPathIcon className="h-3.5 w-3.5 text-slate-500" />
+          <ArrowPathIcon className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Reset</span>
-        </button>
+        </Button>
       )}
     </div>
   );

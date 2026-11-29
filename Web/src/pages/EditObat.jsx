@@ -2,7 +2,17 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { PageHeader } from '../components/PageHeader';
+import { Panel } from '../components/Panel';
 import { Button } from '../components/Button';
+import { Alert } from '../components/Alert';
+import { LoadingSpinner } from '../components/LoadingSpinner';
+import {
+  FormField,
+  TextInput,
+  SelectInput,
+  TextareaInput,
+  CheckboxField,
+} from '../components/FormField';
 import { getKategoris } from '../services/kategoriService';
 import { getObatById, updateObat } from '../services/medicineService';
 
@@ -27,28 +37,45 @@ export default function EditObat() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let active = true;
     const loadData = async () => {
       try {
-        const [obat, kategoriList] = await Promise.all([getObatById(id), getKategoris()]);
-        setKategoris(kategoriList);
+        const [obat, kategoriList] = await Promise.all([
+          getObatById(id),
+          getKategoris(),
+        ]);
+        if (!active) return;
+
+        setKategoris(kategoriList ?? []);
         setForm({
           nama: obat?.nama ?? '',
           kategori_id: obat?.kategori?.id ? String(obat.kategori.id) : '',
-          harga: obat?.harga ? String(obat.harga) : '',
+          harga: obat?.harga ? String(Number(obat.harga)) : '',
           jenis: obat?.jenis ?? 'biasa',
-          stok_minimum: obat?.stok_minimum ? String(obat.stok_minimum) : '0',
+          stok_minimum:
+            obat?.stok_minimum !== undefined && obat?.stok_minimum !== null
+              ? String(obat.stok_minimum)
+              : '0',
           deskripsi: obat?.deskripsi ?? '',
           foto: obat?.foto ?? '',
           is_active: obat?.is_active ?? true,
         });
       } catch (err) {
         console.error('Gagal memuat obat:', err);
-        setError('Gagal memuat data obat.');
+        if (active) {
+          setError('Gagal memuat data obat. Pastikan data tersedia.');
+        }
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
     loadData();
+
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const handleChange = (e) => {
@@ -81,13 +108,20 @@ export default function EditObat() {
         harga,
         jenis: form.jenis,
         stok_minimum: Number(form.stok_minimum || 0),
-        deskripsi: form.deskripsi || null,
-        foto: form.foto || null,
+        deskripsi: form.deskripsi.trim() || null,
+        foto: form.foto.trim() || null,
         is_active: form.is_active,
       });
       navigate('/obat');
     } catch (err) {
-      const message = err?.response?.data?.message ?? 'Gagal memperbarui obat. Coba lagi.';
+      const validationErrors = err?.response?.data?.errors;
+      const firstValidationError = validationErrors
+        ? Object.values(validationErrors).flat()[0]
+        : null;
+      const message =
+        firstValidationError ??
+        err?.response?.data?.message ??
+        'Gagal memperbarui obat. Coba lagi.';
       setError(typeof message === 'object' ? JSON.stringify(message) : message);
     } finally {
       setSaving(false);
@@ -96,70 +130,141 @@ export default function EditObat() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Edit Obat" subtitle={`Mengubah data obat #${id}`} role={user?.role} />
+      <PageHeader
+        backTo="/obat"
+        backLabel="Kembali ke Kelola Obat"
+        title="Edit Obat"
+        subtitle={`Memperbarui informasi produk obat #${id}`}
+        role={user?.role}
+      />
 
-      <div className="rounded-xl bg-white p-6 shadow-sm">
-        {error && <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">{error}</div>}
-
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Nama Obat *</label>
-            <input type="text" name="nama" value={form.nama} onChange={handleChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+      <Panel title="Detail Produk Obat">
+        {loading ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-14 text-sm text-mediva-muted">
+            <LoadingSpinner size="lg" className="text-mediva-primary" />
+            <span>Memuat data obat...</span>
           </div>
+        ) : (
+          <>
+            {error && (
+              <Alert variant="error" className="mb-5" onDismiss={() => setError('')}>
+                {error}
+              </Alert>
+            )}
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Kategori</label>
-            <select name="kategori_id" value={form.kategori_id} onChange={handleChange} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">
-              <option value="">Tanpa kategori</option>
-              {kategoris.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.nama}
-                </option>
-              ))}
-            </select>
-          </div>
+            <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              <FormField label="Nama Obat" htmlFor="edit-obat-nama" required>
+                <TextInput
+                  id="edit-obat-nama"
+                  type="text"
+                  name="nama"
+                  value={form.nama}
+                  onChange={handleChange}
+                />
+              </FormField>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Harga (IDR) *</label>
-            <input type="number" name="harga" min="0" step="0.01" value={form.harga} onChange={handleChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-          </div>
+              <FormField label="Kategori" htmlFor="edit-obat-kategori">
+                <SelectInput
+                  id="edit-obat-kategori"
+                  name="kategori_id"
+                  value={form.kategori_id}
+                  onChange={handleChange}
+                >
+                  <option value="">Pilih kategori</option>
+                  {kategoris.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.nama}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FormField>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Jenis</label>
-            <select name="jenis" value={form.jenis} onChange={handleChange} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">
-              <option value="biasa">Biasa</option>
-              <option value="keras">Keras</option>
-            </select>
-          </div>
+              <FormField label="Harga (IDR)" htmlFor="edit-obat-harga" required>
+                <TextInput
+                  id="edit-obat-harga"
+                  type="number"
+                  name="harga"
+                  min="1"
+                  step="1"
+                  value={form.harga}
+                  onChange={handleChange}
+                />
+              </FormField>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Stok Minimum</label>
-            <input type="number" name="stok_minimum" min="0" value={form.stok_minimum} onChange={handleChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-          </div>
+              <FormField label="Jenis Obat" htmlFor="edit-obat-jenis">
+                <SelectInput
+                  id="edit-obat-jenis"
+                  name="jenis"
+                  value={form.jenis}
+                  onChange={handleChange}
+                >
+                  <option value="biasa">Obat Biasa</option>
+                  <option value="keras">Obat Keras</option>
+                </SelectInput>
+              </FormField>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-600">Status Aktif</label>
-            <label className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm">
-              <input type="checkbox" name="is_active" checked={form.is_active} onChange={handleChange} />
-              Aktifkan obat
-            </label>
-          </div>
+              <FormField label="Stok Minimum" htmlFor="edit-obat-stok-min">
+                <TextInput
+                  id="edit-obat-stok-min"
+                  type="number"
+                  name="stok_minimum"
+                  min="0"
+                  value={form.stok_minimum}
+                  onChange={handleChange}
+                />
+              </FormField>
 
-          <div className="md:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-gray-600">Deskripsi</label>
-            <textarea name="deskripsi" rows="3" value={form.deskripsi} onChange={handleChange} className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-          </div>
+              <FormField label="URL Foto Produk (Opsional)" htmlFor="edit-obat-foto">
+                <TextInput
+                  id="edit-obat-foto"
+                  type="text"
+                  name="foto"
+                  value={form.foto}
+                  onChange={handleChange}
+                  placeholder="https://..."
+                />
+              </FormField>
 
-          <div className="md:col-span-2 flex justify-end gap-3">
-            <button type="button" onClick={() => navigate('/obat')} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50">
-              Batal
-            </button>
-            <Button type="submit" loading={saving}>
-              Simpan
-            </Button>
-          </div>
-        </form>
-      </div>
+              <FormField label="Status Katalog" className="md:col-span-2">
+                <CheckboxField
+                  name="is_active"
+                  checked={form.is_active}
+                  onChange={handleChange}
+                  label="Obat aktif di katalog"
+                  description="Jika dinonaktifkan, obat tidak tampil di katalog pembeli tetapi riwayat transaksi tetap tersimpan."
+                />
+              </FormField>
+
+              <FormField
+                label="Deskripsi"
+                htmlFor="edit-obat-deskripsi"
+                className="md:col-span-2"
+              >
+                <TextareaInput
+                  id="edit-obat-deskripsi"
+                  name="deskripsi"
+                  rows={4}
+                  value={form.deskripsi}
+                  onChange={handleChange}
+                />
+              </FormField>
+
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-mediva-border-soft pt-5 md:col-span-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => navigate('/obat')}
+                  disabled={saving}
+                >
+                  Batal
+                </Button>
+                <Button type="submit" loading={saving}>
+                  Simpan Perubahan
+                </Button>
+              </div>
+            </form>
+          </>
+        )}
+      </Panel>
     </div>
   );
 }

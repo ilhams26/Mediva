@@ -39,19 +39,23 @@ Warna berikut berasal dari token terdokumentasi pada desain sebelumnya dan menja
 
 | Token Tailwind | Nilai | Pemakaian |
 |---|---|---|
-| `mediva-page` | `#eaf5ff` | Latar dashboard |
-| `mediva-sidebar` | `#dceeff` | Latar sidebar desktop |
-| `mediva-surface` | `#ffffff` | Kartu, panel, form |
-| `mediva-chip` | `#eaf5ff` | Latar chip ikon StatCard |
-| `mediva-primary` | `#1565c0` | CTA, link, menu aktif, header tabel |
-| `mediva-accent` | `#42a5f5` | Dekorasi dan grafik; bukan teks kecil di atas putih |
-| `mediva-border` | `#72bbee` | Border kartu/panel |
-| `mediva-border-soft` | `#d6e8fa` | Border input login |
-| `mediva-text` | `#0d2f5e` | Heading, angka penting |
-| `mediva-muted` | `#4a6f9c` | Label, teks tabel, helper text |
+| `mediva-page` | `#eaf5ff` | Latar halaman dashboard & operasional |
+| `mediva-sidebar` | `#dceeff` | Latar sidebar desktop & mobile drawer |
+| `mediva-surface` | `#ffffff` | Kartu, panel, form, tabel container |
+| `mediva-chip` | `#eaf5ff` | Latar chip ikon StatCard & badge ringan |
+| `mediva-primary` | `#1565c0` | CTA utama, link, menu aktif, header tabel |
+| `mediva-primary-hover` | `#0d47a1` | State hover/active CTA utama |
+| `mediva-accent` | `#42a5f5` | Dekorasi dan grafik; bukan teks kecil atau latar CTA teks putih |
+| `mediva-border` | `#72bbee` | Border kartu/panel utama |
+| `mediva-border-soft` | `#d6e8fa` | Border input, pembatas baris, dan panel lembut |
+| `mediva-text` | `#0d2f5e` | Heading, angka penting, isi utama |
+| `mediva-muted` | `#4a6f9c` | Label, helper text, teks sekunder |
 | `mediva-sidebar-text` | `#0b3c6f` | Menu tidak aktif |
-| `mediva-success-bg` | `#c8f7cd` | Latar status Aman |
-| `mediva-success-text` | `#1b5e20` | Teks status Aman |
+| `mediva-success` / `mediva-success-bg` / `mediva-success-text` | `#4caf50` / `#c8f7cd` / `#1b5e20` | Status Aman / Aktif / Masuk |
+| `mediva-warning` / `mediva-warning-bg` / `mediva-warning-text` | `#ff9800` / `#fef3c7` / `#92400e` | Status Menipis / Penyesuaian |
+| `mediva-danger` / `mediva-danger-bg` / `mediva-danger-text` | `#f44336` / `#fee2e2` / `#991b1b` | Status Habis / Keluar / Obat Keras / Error |
+| `mediva-info` / `mediva-info-bg` / `mediva-info-text` | `#2196f3` / `#dbeafe` / `#1e40af` | Informasi / Obat Biasa / Role Admin |
+| `mediva-expired-bg` / `mediva-expired-text` | `#ffedd5` / `#9a3412` | Status Kedaluwarsa pada batch |
 
 Warna status tambahan adalah **[Implementasi]**, bukan warna status yang sudah terverifikasi pada Figma. Pilih pasangan foreground/background dengan rasio kontras minimal 4.5:1 untuk teks normal:
 - Warning: latar kuning muda, teks cokelat tua.
@@ -108,60 +112,22 @@ Gunakan shadow dengan hemat. Border dan warna permukaan tetap menjadi pembeda ut
 
 # 2. Tailwind CSS: konfigurasi dan aturan pemakaian
 
-## 2.1 Teknologi frontend
+## 2.1 Teknologi frontend (Aktual)
 
-- React.js dengan Vite.
-- Tailwind CSS untuk styling komponen dan layout.
-- Heroicons sebagai library ikon UI.
-- React Router untuk route dan route guard.
-- Axios untuk komunikasi API.
+- React 19 dengan Vite 8.
+- **Tailwind CSS v3** (`3.4.19`) + PostCSS 8 + Autoprefixer (bukan Tailwind v4 dan tanpa `shadcn/ui`).
+- **Heroicons React** (`@heroicons/react`) sebagai satu-satunya library ikon UI (tanpa `lucide-react` atau emoji).
+- React Router v7 untuk route dan route guard.
+- Axios untuk komunikasi API melalui layer `src/services/`.
 - Recharts untuk grafik transaksi dan donut metode pembayaran.
+- Three.js untuk scene 3D pada halaman Login (dengan dukungan `prefers-reduced-motion`).
 - Inter sebagai font aplikasi.
 
-Jangan membuat file CSS per komponen untuk menggantikan utility Tailwind. CSS global hanya untuk import font, reset/base, variabel tema bila diperlukan, dan styling pihak ketiga yang tidak dapat ditangani utility.
+Jangan membuat file CSS per komponen untuk menggantikan utility Tailwind. CSS global di `Web/src/index.css` hanya untuk import font, reset/base, animasi latar login, dan dukungan `prefers-reduced-motion`.
 
-**Versi Tailwind:** ikuti versi yang sudah ada di `Web/package.json`. Contoh di bawah menggunakan pendekatan CSS-first Tailwind modern. Jika project memakai Tailwind v3, pindahkan token yang sama ke `tailwind.config.js`; jangan mencampur dua pendekatan konfigurasi.
+## 2.2 Konfigurasi Tema Tailwind CSS v3 (`Web/tailwind.config.js`)
 
-## 2.2 Tema Tailwind modern
-
-Tambahkan ke `Web/src/index.css` atau CSS entry point yang sudah dipakai Vite:
-
-```css
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-@import "tailwindcss";
-
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-
-  --color-mediva-page: #eaf5ff;
-  --color-mediva-sidebar: #dceeff;
-  --color-mediva-surface: #ffffff;
-  --color-mediva-chip: #eaf5ff;
-  --color-mediva-primary: #1565c0;
-  --color-mediva-accent: #42a5f5;
-  --color-mediva-border: #72bbee;
-  --color-mediva-border-soft: #d6e8fa;
-  --color-mediva-text: #0d2f5e;
-  --color-mediva-muted: #4a6f9c;
-  --color-mediva-sidebar-text: #0b3c6f;
-  --color-mediva-success-bg: #c8f7cd;
-  --color-mediva-success-text: #1b5e20;
-
-  --radius-mediva-xs: 5px;
-  --radius-mediva-sm: 8px;
-  --radius-mediva-md: 12px;
-  --radius-mediva-lg: 16px;
-  --radius-mediva-xl: 20px;
-  --radius-mediva-2xl: 28px;
-
-  --shadow-mediva-stat: 0 6px 16px rgba(15, 51, 102, 0.08);
-  --shadow-mediva-panel: 0 8px 20px rgba(15, 51, 102, 0.06);
-  --shadow-mediva-login: 0 24px 60px rgba(21, 101, 192, 0.22);
-  --shadow-mediva-cta: 0 10px 24px rgba(42, 136, 225, 0.4);
-}
-```
-
-Google Fonts dapat diganti dengan file font lokal bila Inter sudah disimpan di project. Jangan memuat font eksternal dan font lokal secara tidak perlu sekaligus.
+Seluruh token warna (`mediva-*`), radius (`mediva-xs` 6px hingga `mediva-2xl` 28px), dan bayangan (`mediva-stat`, `mediva-panel`, `mediva-popover`, `mediva-modal`, `mediva-login`, `mediva-cta`) dikelola terpusat di `Web/tailwind.config.js` menggunakan pendekatan Tailwind v3 (`@tailwind base/components/utilities` di `Web/src/index.css`). Jangan memasang plugin Tailwind v4 (`@tailwindcss/postcss`) agar tidak berkonflik dengan PostCSS 8 / Tailwind v3.
 
 ## 2.3 Penggunaan utility
 
@@ -452,12 +418,12 @@ ID berikut dipertahankan dari dokumentasi desain sebelumnya; cocokkan kembali bi
 | `/login` | Staf/Admin | Login `1:2` | Form login, brand Mediva, area robot 3D |
 | `/` | Staf | Beranda `1:15` | Empat StatCard, Grafik Transaksi + filter, panel Notifikasi |
 | `/` | Admin | Beranda Admin `95:435` | Empat StatCard, Grafik Transaksi, donut Metode Pembayaran |
-| `/obat` | Staf | Kelola Obat `14:921` | Tabel obat, pencarian, tambah, edit, hapus |
-| `/obat` | Admin | Data Obat `21:1123` | Tabel obat hanya-baca; tanpa aksi/tombol tambah |
-| `/stok` | Staf | Kelola Stok `14:954` | Total stok real, detail batch, kedaluwarsa, sisa stok, sesuaikan, tambah stok |
-| `/laporan` | Staf/Admin | Staf `14:985`, Admin `21:1194` | Filter tanggal, tabel pergerakan stok, total, export Excel dan cetak PDF |
-| `/kasir` | Staf | Kasir `14:1031` | Katalog obat, pencarian, keranjang, total, uang diterima, bayar |
-| `/pesanan` | Staf | Pesanan `14:1065` | Daftar pesanan masuk dan panel validasi resep obat keras |
+| `/obat` | Staf | Kelola Obat `14:921` | Tabel obat (card putih, pewarnaan baris status stok), pencarian, filter, tambah/edit/nonaktifkan, akses ke `/kategori` |
+| `/obat/data` | Admin | Data Obat `21:1123` | Tabel obat **hanya-baca** (route terpisah dari Staf); tanpa tombol tambah/edit/hapus |
+| `/stok` | Staf | Kelola Stok `14:954` | Daftar batch (FEFO), status kedaluwarsa/sisa stok dengan pewarnaan baris, sesuaikan, tambah batch, tautan ke `/stok/riwayat` (Admin ditolak 403) |
+| `/laporan` | Staf/Admin | Staf `14:985`, Admin `21:1194` | Menu sidebar tersedia; halaman belum diimplementasikan (Fase 9) |
+| `/kasir` | Staf | Kasir `14:1031` | POS satu halaman: katalog obat, keranjang, pengingat resep fisik obat keras, pembayaran **Tunai** dan **QRIS Manual** (tanpa Midtrans), modal ringkasan struk |
+| `/pesanan` | Staf | Pesanan `14:1065` | Menu sidebar tersedia; halaman belum diimplementasikan (Fase 2 Web) |
 | `/pengguna` | Admin | Kelola Pengguna `21:1050` | Tabel pengguna, tambah/edit/hapus sesuai izin backend |
 
 ## 6.1 Login

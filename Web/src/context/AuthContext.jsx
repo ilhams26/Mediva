@@ -40,6 +40,7 @@ export function AuthProvider({ children }) {
     try {
       await logoutApi(token);
     } catch {
+      // Abaikan error jaringan saat logout karena sesi lokal sudah dibersihkan
     }
   }, []);
 
