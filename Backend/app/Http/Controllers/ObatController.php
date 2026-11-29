@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CreateObatRequest;
 use App\Http\Requests\UpdateObatRequest;
 use App\Http\Resources\ObatResource;
-use App\Services\ObatService;
-use App\Traits\ApiResponse;
 use App\Models\Obat;
+use App\Models\Order;
+use App\Models\PergerakanStok;
+use App\Services\ObatService;
+use App\Services\StockService;
+use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,8 +18,10 @@ class ObatController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private ObatService $obatService)
-    {
+    public function __construct(
+        private ObatService $obatService,
+        private StockService $stockService
+    ) {
     }
 
     /**
@@ -28,12 +33,12 @@ class ObatController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'total' => $total
+            'total' => $total,
         ], 200);
     }
 
     /**
-     * GET /api/obat — Daftar obat untuk management (staf & admin), support search, filter,
+     * GET /api/obat — Daftar obat untuk management (staf & admin read-only), support search, filter,
      * dan pagination. Gunakan GET /api/katalog/obats untuk katalog publik (pembeli).
      */
     public function index(Request $request): JsonResponse
@@ -60,7 +65,7 @@ class ObatController extends Controller
     }
 
     /**
-     * GET /api/obat/{id} — Detail obat (management, staf & admin).
+     * GET /api/obat/{id} — Detail obat (management, staf & admin read-only).
      */
     public function show(Request $request, int $id): JsonResponse
     {
@@ -138,7 +143,7 @@ class ObatController extends Controller
     }
 
     /**
-     * DELETE /api/obat/{id} — Soft delete obat (is_active = false), BUKAN hard delete (staf only).
+     * DELETE /api/obat/{id} — Nonaktifkan obat (is_active = false), BUKAN hard delete (staf only).
      */
     public function destroy(int $id): JsonResponse
     {
@@ -149,5 +154,28 @@ class ObatController extends Controller
         }
 
         return $this->success(null, 'Obat berhasil dinonaktifkan.');
+    }
+
+    /**
+     * GET /api/dashboard/stats — Ringkasan metrik dashboard.
+     */
+    public function dashboardStats(): JsonResponse
+    {
+        $totalObat = Obat::where('is_active', true)->count();
+        $antreanPesanan = Order::whereIn('status', ['diproses', 'siap_diambil'])->count();
+        $obatMasukHariIni = PergerakanStok::where('tipe', 'masuk')
+            ->whereDate('created_at', today())
+            ->sum('jumlah');
+        $obatMenipis = $this->stockService->lowStockAlerts()->count();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'total_obat' => $totalObat,
+                'antrean_pesanan' => $antreanPesanan,
+                'obat_masuk' => (int) $obatMasukHariIni,
+                'obat_menipis' => $obatMenipis,
+            ],
+        ]);
     }
 }

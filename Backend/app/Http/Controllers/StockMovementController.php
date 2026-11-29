@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\PergerakanStok;
 use App\Services\StockService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -17,13 +16,13 @@ class StockMovementController extends Controller
     }
 
     /**
-     * GET /api/stock/movements — Riwayat pergerakan stok (history).
+     * GET /api/stock/movements — Riwayat pergerakan stok (staf only).
      */
     public function index(Request $request): JsonResponse
     {
         $movements = $this->stockService->getMovements(
             $request->query('obat_id') ? (int) $request->query('obat_id') : null,
-            $request->query('tipe'),
+            $request->query('tipe') ? (string) $request->query('tipe') : null,
             $request->query('per_page') ? (int) $request->query('per_page') : 15
         );
 
@@ -31,7 +30,9 @@ class StockMovementController extends Controller
             'data' => $movements->map(fn ($m) => [
                 'id' => $m->id,
                 'obat_id' => $m->obat_id,
+                'obat_nama' => $m->obat?->nama,
                 'batch_id' => $m->batch_id,
+                'batch_number' => $m->batch?->batch_number,
                 'tipe' => $m->tipe,
                 'jumlah' => $m->jumlah,
                 'sumber' => $m->sumber,
