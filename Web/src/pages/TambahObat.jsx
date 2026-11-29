@@ -2,15 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { PageHeader } from '../components/PageHeader';
-import { Panel } from '../components/Panel';
 import { Button } from '../components/Button';
-import { Alert } from '../components/Alert';
-import {
-  FormField,
-  TextInput,
-  SelectInput,
-  TextareaInput,
-} from '../components/FormField';
 import { getKategoris } from '../services/kategoriService';
 import { createObat } from '../services/medicineService';
 
@@ -37,7 +29,7 @@ export default function TambahObat() {
     const loadKategoris = async () => {
       try {
         const data = await getKategoris();
-        setKategoris(data ?? []);
+        setKategoris(data);
       } catch (err) {
         console.error('Gagal memuat kategori:', err);
       }
@@ -72,23 +64,16 @@ export default function TambahObat() {
       await createObat({
         kategori_id: Number(form.kategori_id),
         nama: form.nama.trim(),
-        deskripsi: form.deskripsi.trim() || null,
+        deskripsi: form.deskripsi || null,
         harga,
         jenis: form.jenis,
         stok_minimum: Number(form.stok_minimum || 0),
-        foto: form.foto.trim() || null,
+        foto: form.foto || null,
         is_active: true,
       });
       navigate('/obat');
     } catch (err) {
-      const validationErrors = err?.response?.data?.errors;
-      const firstValidationError = validationErrors
-        ? Object.values(validationErrors).flat()[0]
-        : null;
-      const message =
-        firstValidationError ??
-        err?.response?.data?.message ??
-        'Gagal menyimpan obat. Coba lagi.';
+      const message = err?.response?.data?.message ?? 'Gagal menyimpan obat. Coba lagi.';
       setError(typeof message === 'object' ? JSON.stringify(message) : message);
     } finally {
       setLoading(false);
@@ -97,43 +82,35 @@ export default function TambahObat() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        backTo="/obat"
-        backLabel="Kembali ke Kelola Obat"
-        title="Tambah Obat"
-        subtitle="Tambahkan produk obat baru ke katalog Mediva"
-        role={user?.role}
-      />
+      <PageHeader title="Tambah Obat" subtitle="Tambah data obat baru" role={user?.role} />
 
-      <Panel
-        title="Informasi Produk Obat"
-        subtitle="Stok aktual dikelola terpisah melalui menu Kelola Stok (batch & FEFO)"
-      >
+      <div className="rounded-xl bg-white p-6 shadow-sm">
         {error && (
-          <Alert variant="error" className="mb-5" onDismiss={() => setError('')}>
+          <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-2 text-sm text-red-700">
             {error}
-          </Alert>
+          </div>
         )}
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <FormField label="Nama Obat" htmlFor="obat-nama" required>
-            <TextInput
-              id="obat-nama"
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-gray-600">Nama Obat *</label>
+            <input
               type="text"
               name="nama"
               value={form.nama}
               onChange={handleChange}
               placeholder="Contoh: Paracetamol 500mg"
-              autoFocus
+              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
             />
-          </FormField>
+          </div>
 
-          <FormField label="Kategori" htmlFor="obat-kategori" required>
-            <SelectInput
-              id="obat-kategori"
+          <div>
+            <label className="mb-1 block text-xs font-medium text-gray-600">Kategori *</label>
+            <select
               name="kategori_id"
               value={form.kategori_id}
               onChange={handleChange}
+              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
             >
               <option value="">Pilih kategori</option>
               {kategoris.map((k) => (
@@ -141,97 +118,68 @@ export default function TambahObat() {
                   {k.nama}
                 </option>
               ))}
-            </SelectInput>
-          </FormField>
+            </select>
+          </div>
 
-          <FormField label="Harga (IDR)" htmlFor="obat-harga" required>
-            <TextInput
-              id="obat-harga"
+          <div>
+            <label className="mb-1 block text-xs font-medium text-gray-600">Harga (IDR) *</label>
+            <input
               type="number"
               name="harga"
-              min="1"
-              step="1"
+              min="0"
+              step="0.01"
               value={form.harga}
               onChange={handleChange}
-              placeholder="Contoh: 15000"
+              placeholder="50000"
+              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
             />
-          </FormField>
+          </div>
 
-          <FormField
-            label="Jenis Obat"
-            htmlFor="obat-jenis"
-            helperText="Obat keras memerlukan resep dokter saat pembelian mobile."
-          >
-            <SelectInput
-              id="obat-jenis"
-              name="jenis"
-              value={form.jenis}
-              onChange={handleChange}
-            >
-              <option value="biasa">Obat Biasa</option>
-              <option value="keras">Obat Keras</option>
-            </SelectInput>
-          </FormField>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-gray-600">Jenis</label>
+            <select name="jenis" value={form.jenis} onChange={handleChange} className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">
+              <option value="biasa">Biasa</option>
+              <option value="keras">Keras</option>
+            </select>
+          </div>
 
-          <FormField
-            label="Stok Minimum"
-            htmlFor="obat-stok-min"
-            helperText="Ambang batas peringatan status stok Menipis."
-          >
-            <TextInput
-              id="obat-stok-min"
+          <div>
+            <label className="mb-1 block text-xs font-medium text-gray-600">Stok Minimum</label>
+            <input
               type="number"
               name="stok_minimum"
               min="0"
               value={form.stok_minimum}
               onChange={handleChange}
+              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
             />
-          </FormField>
+          </div>
 
-          <FormField
-            label="URL Foto Produk (Opsional)"
-            htmlFor="obat-foto"
-            helperText="Tautan gambar produk apabila tersedia."
-          >
-            <TextInput
-              id="obat-foto"
-              type="text"
-              name="foto"
-              value={form.foto}
-              onChange={handleChange}
-              placeholder="https://..."
-            />
-          </FormField>
-
-          <FormField
-            label="Deskripsi"
-            htmlFor="obat-deskripsi"
-            className="md:col-span-2"
-          >
-            <TextareaInput
-              id="obat-deskripsi"
+          <div className="md:col-span-2">
+            <label className="mb-1 block text-xs font-medium text-gray-600">Deskripsi</label>
+            <textarea
               name="deskripsi"
               value={form.deskripsi}
               onChange={handleChange}
-              rows={4}
-              placeholder="Keterangan singkat komposisi, indikasi umum, atau aturan pakai..."
+              rows={3}
+              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
             />
-          </FormField>
+          </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-mediva-border-soft pt-5 md:col-span-2">
-            <Button
-              variant="secondary"
+          <div className="md:col-span-2 flex justify-end gap-3">
+            <button
+              type="button"
               onClick={() => navigate('/obat')}
-              disabled={loading}
+              className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50"
             >
               Batal
-            </Button>
+            </button>
             <Button type="submit" loading={loading}>
-              Simpan Obat
+              Simpan
             </Button>
           </div>
         </form>
-      </Panel>
+      </div>
     </div>
   );
 }
