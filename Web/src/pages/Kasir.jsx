@@ -13,6 +13,7 @@ import {
 import { useAuth } from "../hooks/useAuth";
 import { useToast } from "../hooks/useToast";
 import { PageHeader } from "../components/PageHeader";
+import { ModalPortal } from "../components/ModalPortal";
 import { ProductGridSkeleton } from "../components/Skeleton";
 import { extractApiError } from "../utils/errorHelper";
 import { getMedicines, createPosTransaction } from "../services/cashierService";
@@ -205,7 +206,6 @@ export default function Kasir() {
         items: snapshotItems,
       });
 
-      toast.success(`Transaksi ${data.order_code} berhasil disimpan.`);
       clearCart();
       setCart([]);
       setAmountReceived("");
@@ -550,8 +550,8 @@ export default function Kasir() {
 
       {/* MODAL TRANSAKSI BERHASIL */}
       {success && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-mediva-text/40 p-4" role="dialog" aria-modal="true">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-7 text-center shadow-xl">
+        <ModalPortal destructive={false} onBackdropClick={() => setSuccess(null)}>
+          <div className="mediva-modal-in max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-mediva-border bg-white p-7 text-center shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)]">
             <CheckCircleIcon className="mx-auto mb-3 h-14 w-14 text-emerald-500" aria-hidden="true" />
 
             <h2 className="text-xl font-bold text-mediva-text">Transaksi Berhasil!</h2>
@@ -597,7 +597,7 @@ export default function Kasir() {
               Transaksi Berikutnya
             </button>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );
