@@ -10,6 +10,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
+import { ModalPortal } from '../components/ModalPortal';
 import { SearchInput } from '../components/SearchInput';
 import { StatusBadge } from '../components/StatusBadge';
 import { TableSkeletonRows } from '../components/Skeleton';
@@ -345,8 +346,8 @@ export default function KelolaPengguna() {
 
       {/* Modal Tambah/Edit */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]" role="dialog" aria-modal="true">
-          <div className="mediva-modal-in w-full max-w-md rounded-xl bg-white shadow-xl">
+        <ModalPortal destructive={false} onBackdropClick={closeModal}>
+          <div className="mediva-modal-in max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-mediva-border bg-white shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)]">
             <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
               <h3 className="text-base font-semibold text-gray-800">
                 {editingUser ? 'Edit Pengguna' : 'Tambah Pengguna Baru'}
@@ -523,12 +524,12 @@ export default function KelolaPengguna() {
               </div>
             </form>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Modal Konfirmasi Delete */}
       {deletingUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]" role="dialog" aria-modal="true">
+        <ModalPortal destructive={true} onBackdropClick={cancelDelete}>
           <div className="mediva-modal-in w-full max-w-sm rounded-xl bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
@@ -558,7 +559,7 @@ export default function KelolaPengguna() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );
