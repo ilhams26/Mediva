@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   BanknotesIcon,
   CubeIcon,
@@ -6,146 +6,235 @@ import {
   ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { StatCard } from '../components/StatCard';
 import { Panel } from '../components/Panel';
+import { EmptyState } from '../components/EmptyState';
 import { ChartDateFilter } from '../components/ChartDateFilter';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { DashboardNotifications } from '../components/DashboardNotifications';
+import { BarChartSkeleton, DonutChartSkeleton } from '../components/Skeleton';
+import { getDashboardStats } from '../services/dashboardService';
+import { extractApiError } from '../utils/errorHelper';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+} from 'recharts';
 
-const mockStatsAdmin = [
-  { label: 'Pendapatan Bulan Ini', value: 'Rp 12.400.000', icon: BanknotesIcon },
-  { label: 'Total Obat Real', value: '1.240', icon: CubeIcon },
-  { label: 'Pesanan Selesai', value: '89', icon: CheckCircleIcon },
-  { label: 'Obat Menipis', value: '8', icon: ExclamationTriangleIcon },
-];
+const EMPTY_STATS = {
+  total_obat: 0,
+  pendapatan_bulan_ini: 0,
+  pesanan_selesai: 0,
+  obat_menipis: 0,
+  chart_transactions: [],
+  payment_methods: [],
+  total_transaksi_pembayaran: 0,
+  notifications: {
+    low_stock: [],
+    expiring_soon: [],
+    expired: [],
+  },
+};
 
-const mockDefaultChartData = [
-  { tanggal: '21 Sep', transaksi: 120 },
-  { tanggal: '22 Sep', transaksi: 200 },
-  { tanggal: '23 Sep', transaksi: 150 },
-  { tanggal: '24 Sep', transaksi: 280 },
-  { tanggal: '25 Sep', transaksi: 190 },
-  { tanggal: '26 Sep', transaksi: 240 },
-  { tanggal: '27 Sep', transaksi: 220 },
-];
-
-const mockDonutData = [
-  { name: 'Transfer', value: 45, fill: '#1565c0' },
-  { name: 'Cash', value: 35, fill: '#42a5f5' },
-  { name: 'QRIS', value: 20, fill: '#90caf9' },
-];
+const formatRupiah = (value) =>
+  new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(Math.round(Number(value) || 0));
 
 export function DashboardAdmin() {
   const { user } = useAuth();
-  const [chartData, setChartData] = useState(mockDefaultChartData);
+  const toast = useToast();
+  const [stats, setStats] = useState(EMPTY_STATS);
+  const [loading, setLoading] = useState(true);
+  const [chartVersion, setChartVersion] = useState(0);
+
+  const loadDashboard = useCallback(async (dateRange = {}) => {
+    setLoading(true);
+    try {
+      const data = await getDashboardStats(dateRange);
+      setStats(data);
+      setChartVersion((v) => v + 1);
+    } catch (err) {
+      console.error('Gagal memuat dashboard admin:', err);
+      const parsed = extractApiError(err, 'Gagal memuat data dashboard. Pastikan server backend berjalan.');
+      toast.error(parsed.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadDashboard();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadDashboard]);
 
   const handleFilter = (startStr, endStr) => {
-    const start = new Date(startStr);
-    const end = new Date(endStr);
-    const diffTime = Math.abs(end - start);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) {
-      setChartData([
-        { tanggal: '08:00', transaksi: 38 },
-        { tanggal: '10:00', transaksi: 82 },
-        { tanggal: '12:00', transaksi: 124 },
-        { tanggal: '14:00', transaksi: 65 },
-        { tanggal: '16:00', transaksi: 148 },
-        { tanggal: '18:00', transaksi: 92 },
-        { tanggal: '20:00', transaksi: 45 },
-      ]);
-      return;
-    }
-
-    const step = diffDays > 14 ? Math.ceil(diffDays / 10) : 1;
-    const result = [];
-    const curr = new Date(start);
-
-    while (curr <= end) {
-      const label = curr.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
-      const seed = curr.getDate() * 19 + (curr.getMonth() + 1) * 37;
-      const value = 110 + (seed % 170);
-      result.push({ tanggal: label, transaksi: value });
-      curr.setDate(curr.getDate() + step);
-    }
-
-    setChartData(result.length > 0 ? result : mockDefaultChartData);
+    loadDashboard({ start_date: startStr, end_date: endStr });
   };
 
   const handleReset = () => {
-    setChartData(mockDefaultChartData);
+    loadDashboard();
   };
+
+  const statCards = [
+    {
+      label: 'Pendapatan Bulan Ini',
+      numericValue: stats.pendapatan_bulan_ini,
+      formatter: formatRupiah,
+      icon: BanknotesIcon,
+    },
+    {
+      label: 'Total Obat Aktif',
+      numericValue: stats.total_obat,
+      icon: CubeIcon,
+    },
+    {
+      label: 'Pesanan Selesai',
+      numericValue: stats.pesanan_selesai,
+      icon: CheckCircleIcon,
+    },
+    {
+      label: 'Obat Menipis',
+      numericValue: stats.obat_menipis,
+      icon: ExclamationTriangleIcon,
+    },
+  ];
+
+  const nonZeroPaymentMethods = stats.payment_methods.filter((item) => item.count > 0);
 
   return (
     <div className="space-y-6">
-      <PageHeader 
-        title="Dashboard Admin" 
-        subtitle="Pantauan aktivitas hari ini"
-        role={user?.role}
-      />
-      
+      <PageHeader title="Dashboard Admin" role={user?.role} />
+
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        {mockStatsAdmin.map((stat) => (
-          <StatCard 
+        {statCards.map((stat) => (
+          <StatCard
             key={stat.label}
             label={stat.label}
-            value={stat.value}
+            numericValue={stat.numericValue}
+            formatter={stat.formatter}
+            loading={loading}
             icon={stat.icon}
           />
         ))}
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Panel 
+        <Panel
           title="Grafik Transaksi"
           action={<ChartDateFilter onFilter={handleFilter} onReset={handleReset} />}
           className="lg:col-span-2"
         >
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#d6e8fa" />
-              <XAxis dataKey="tanggal" tick={{ fontSize: 10, fill: '#4a6f9c' }} />
-              <YAxis tick={{ fontSize: 10, fill: '#4a6f9c' }} />
-              <Tooltip />
-              <Bar 
-                dataKey="transaksi" 
-                fill="#42a5f5" 
-                radius={[8, 8, 0, 0]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
+          {loading ? (
+            <BarChartSkeleton />
+          ) : (
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart key={`admin-bar-${chartVersion}`} data={stats.chart_transactions}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#d6e8fa" vertical={false} />
+                <XAxis dataKey="tanggal" tick={{ fontSize: 11, fill: '#4a6f9c' }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#4a6f9c' }} axisLine={false} tickLine={false} />
+                <Tooltip
+                  cursor={{ fill: 'rgba(66, 165, 245, 0.08)' }}
+                  contentStyle={{
+                    borderRadius: '12px',
+                    border: '1px solid #d6e8fa',
+                    boxShadow: '0 10px 24px -8px rgba(21, 101, 192, 0.18)',
+                    fontSize: '12px',
+                  }}
+                  formatter={(value, name) =>
+                    name === 'transaksi' ? [`${value} transaksi`, 'Transaksi'] : [value, name]
+                  }
+                />
+                <Bar
+                  dataKey="transaksi"
+                  fill="#42a5f5"
+                  radius={[8, 8, 0, 0]}
+                  isAnimationActive
+                  animationBegin={60}
+                  animationDuration={750}
+                  animationEasing="ease-out"
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </Panel>
 
         <Panel title="Metode Pembayaran" className="lg:col-span-1">
-          <ResponsiveContainer width="100%" height={170}>
-            <PieChart>
-              <Pie
-                data={mockDonutData}
-                cx="50%"
-                cy="50%"
-                innerRadius={55}
-                outerRadius={85}
-                dataKey="value"
-                label={false}
-              >
-                {mockDonutData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.fill} />
+          {loading ? (
+            <DonutChartSkeleton />
+          ) : stats.total_transaksi_pembayaran === 0 ? (
+            <EmptyState message="Belum ada transaksi tercatat" />
+          ) : (
+            <>
+              <ResponsiveContainer width="100%" height={170}>
+                <PieChart key={`admin-pie-${chartVersion}`}>
+                  <Pie
+                    data={nonZeroPaymentMethods}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={52}
+                    outerRadius={80}
+                    dataKey="count"
+                    nameKey="name"
+                    label={false}
+                    isAnimationActive
+                    animationBegin={80}
+                    animationDuration={800}
+                    animationEasing="ease-out"
+                  >
+                    {nonZeroPaymentMethods.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.fill} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: '12px',
+                      border: '1px solid #d6e8fa',
+                      boxShadow: '0 10px 24px -8px rgba(21, 101, 192, 0.18)',
+                      fontSize: '12px',
+                    }}
+                    formatter={(val) => [`${val} transaksi`, 'Jumlah']}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="mt-4 space-y-2">
+                {stats.payment_methods.map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-mediva-page/60"
+                  >
+                    <div className="h-3 w-3 rounded-full" style={{ backgroundColor: item.fill }} />
+                    <span className="text-xs text-mediva-muted">{item.name}</span>
+                    <span className="ml-auto text-xs font-semibold tabular-nums text-mediva-text">
+                      {item.count} ({item.value}%)
+                    </span>
+                  </div>
                 ))}
-              </Pie>
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="mt-4 space-y-2">
-            {mockDonutData.map((item) => (
-              <div key={item.name} className="flex items-center gap-2">
-                <div className="h-3 w-3 rounded-full" style={{ backgroundColor: item.fill }}></div>
-                <span className="text-xs text-mediva-muted">{item.name}</span>
-                <span className="ml-auto text-xs font-semibold text-mediva-text">{item.value}%</span>
               </div>
-            ))}
-          </div>
+            </>
+          )}
         </Panel>
       </div>
+
+      <Panel title="Notifikasi">
+        <DashboardNotifications
+          notifications={stats.notifications}
+          loading={loading}
+          role="admin"
+        />
+      </Panel>
     </div>
   );
 }

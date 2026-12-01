@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\CreateBatchRequest;
 use App\Http\Requests\AdjustBatchRequest;
+use App\Http\Requests\CreateBatchRequest;
 use App\Http\Resources\BatchResource;
 use App\Services\StockService;
 use App\Traits\ApiResponse;
@@ -19,14 +19,16 @@ class BatchController extends Controller
     }
 
     /**
-     * GET /api/batches — Daftar batch (management stock), support filter obat & search.
+     * GET /api/batches — Daftar batch stok (staf only).
      */
     public function index(Request $request): JsonResponse
     {
+        $perPage = max(1, min(200, (int) ($request->query('per_page') ?? 15)));
+
         $batches = $this->stockService->getBatches(
             $request->query('obat_id') ? (int) $request->query('obat_id') : null,
             $request->query('search') ? (string) $request->query('search') : null,
-            (int) ($request->query('per_page') ?? 15)
+            $perPage
         );
 
         return $this->success([
@@ -41,7 +43,7 @@ class BatchController extends Controller
     }
 
     /**
-     * GET /api/batches/{id} — Detail batch (management stock).
+     * GET /api/batches/{id} — Detail batch stok (staf only).
      */
     public function show(Request $request, int $id): JsonResponse
     {
@@ -55,21 +57,29 @@ class BatchController extends Controller
     }
 
     /**
-     * POST /api/batches — Buat batch baru (staf).
+     * POST /api/batches — Buat batch baru (staf only).
      */
     public function store(CreateBatchRequest $request): JsonResponse
     {
-        $batch = $this->stockService->createBatch($request->validated());
+        $batch = $this->stockService->createBatch(
+            $request->validated(),
+            $request->user()?->id
+        );
 
         return $this->created(new BatchResource($batch), 'Batch berhasil ditambahkan.');
     }
 
     /**
-     * PUT /api/batches/{id}/adjust — Adjust jumlah_sisa batch (qty adjustment, staf).
+     * PUT /api/batches/{id}/adjust — Adjust jumlah_sisa batch (staf only).
      */
     public function adjust(AdjustBatchRequest $request, int $id): JsonResponse
     {
-        $batch = $this->stockService->adjustBatch($id, (int) $request->validated('jumlah_sisa'));
+        $batch = $this->stockService->adjustBatch(
+            $id,
+            (int) $request->validated('jumlah_sisa'),
+            $request->user()?->id,
+            $request->validated('keterangan')
+        );
 
         if (!$batch) {
             return $this->notFound('Batch tidak ditemukan.');

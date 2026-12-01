@@ -2,10 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\ResepService;
 use App\Http\Requests\CreateResepRequest;
 use App\Http\Requests\ValidateResepRequest;
 use App\Http\Resources\ResepResource;
+use App\Services\ResepService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 
 class ResepController extends Controller
@@ -21,14 +22,19 @@ class ResepController extends Controller
     {
         try {
             $user = $request->user();
-            $filters = [];
 
-            // Pembeli hanya bisa lihat resep miliknya
+            if (!in_array($user->role, ['pembeli', 'staf'], true)) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akses ditolak. Hanya pembeli atau staf yang dapat melihat data resep.',
+                ], 403);
+            }
+
+            $filters = [];
             if ($user->role === 'pembeli') {
                 $filters['user_id'] = $user->id;
             } else {
-                // Admin/Staf bisa filter by user_id atau lihat semua
-                $filters = $request->only(['user_id', 'status']);
+                $filters = $request->only(['user_id', 'status', 'search']);
             }
 
             $reseps = $this->resepService->getAllResep($filters);
@@ -36,9 +42,8 @@ class ResepController extends Controller
             return ResepResource::collection($reseps);
         } catch (\Exception $e) {
             return response()->json([
-                'success' => false,
-                'message' => 'Gagal mengambil data resep',
-                'error' => $e->getMessage()
+                'status' => 'error',
+                'message' => 'Gagal mengambil data resep.',
             ], 500);
         }
     }
@@ -47,9 +52,16 @@ class ResepController extends Controller
     {
         try {
             $user = $request->user();
-            $data = $request->validated();
 
-            // Force user_id ke user yang login (tidak bisa atas nama orang lain)
+            // Resep hanya boleh diunggah melalui aplikasi mobile oleh role pembeli
+            if ($user->role !== 'pembeli') {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akses ditolak. Unggah resep hanya tersedia untuk role pembeli.',
+                ], 403);
+            }
+
+            $data = $request->validated();
             $data['user_id'] = $user->id;
 
             $resep = $this->resepService->createResep($data);
@@ -59,9 +71,8 @@ class ResepController extends Controller
                 ->setStatusCode(201);
         } catch (\Exception $e) {
             return response()->json([
-                'success' => false,
-                'message' => 'Gagal membuat resep',
-                'error' => $e->getMessage()
+                'status' => 'error',
+                'message' => 'Gagal membuat resep.',
             ], 500);
         }
     }
@@ -70,33 +81,46 @@ class ResepController extends Controller
     {
         try {
             $user = $request->user();
+
+            if (!in_array($user->role, ['pembeli', 'staf'], true)) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akses ditolak. Hanya pembeli atau staf yang dapat melihat detail resep.',
+                ], 403);
+            }
+
             $resep = $this->resepService->getResepById($id);
 
-            // Pembeli hanya bisa lihat resep miliknya
-            if ($user->role === 'pembeli' && $resep->user_id !== $user->id) {
+            if ($user->role === 'pembeli' && (int) $resep->user_id !== (int) $user->id) {
                 return response()->json([
-                    'success' => false,
-                    'message' => 'Anda tidak memiliki akses ke resep ini'
+                    'status' => 'error',
+                    'message' => 'Anda tidak memiliki akses ke resep ini.',
                 ], 403);
             }
 
             return new ResepResource($resep);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        } catch (ModelNotFoundException) {
             return response()->json([
-                'success' => false,
-                'message' => 'Resep tidak ditemukan'
+                'status' => 'error',
+                'message' => 'Resep tidak ditemukan.',
             ], 404);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return response()->json([
-                'success' => false,
-                'message' => 'Gagal mengambil detail resep',
-                'error' => $e->getMessage()
+                'status' => 'error',
+                'message' => 'Gagal mengambil detail resep.',
             ], 500);
         }
     }
 
     public function validate(ValidateResepRequest $request, $id)
     {
+        if ($request->user()->role !== 'staf') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akses ditolak. Hanya staf yang dapat memvalidasi resep.',
+            ], 403);
+        }
+
         try {
             $resep = $this->resepService->validateResep(
                 $id,
@@ -107,19 +131,18 @@ class ResepController extends Controller
             return new ResepResource($resep);
         } catch (\InvalidArgumentException $e) {
             return response()->json([
-                'success' => false,
-                'message' => $e->getMessage()
+                'status' => 'error',
+                'message' => $e->getMessage(),
             ], 400);
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        } catch (ModelNotFoundException) {
             return response()->json([
-                'success' => false,
-                'message' => 'Resep tidak ditemukan'
+                'status' => 'error',
+                'message' => 'Resep tidak ditemukan.',
             ], 404);
-        } catch (\Exception $e) {
+        } catch (\Exception) {
             return response()->json([
-                'success' => false,
-                'message' => 'Gagal memvalidasi resep',
-                'error' => $e->getMessage()
+                'status' => 'error',
+                'message' => 'Gagal memvalidasi resep.',
             ], 500);
         }
     }
