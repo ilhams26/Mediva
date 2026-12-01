@@ -146,6 +146,10 @@ Route::middleware('auth:sanctum')->group(function () {
     // Stock movement history — STAF ONLY
     Route::middleware('role:staf')->prefix('stock')->group(function () {
         Route::get('/movements', [StockMovementController::class, 'index'])->name('stock.movements');
+    });
+
+    // Sales report — ADMIN & STAF
+    Route::middleware('role:admin,staf')->prefix('stock')->group(function () {
         Route::get('/sales-report', [StockMovementController::class, 'salesReport'])->name('stock.sales-report');
     });
 

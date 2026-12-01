@@ -191,9 +191,14 @@ class StockService
     /**
      * Riwayat pergerakan stok beserta informasi obat & batch.
      */
-    public function getMovements(?int $obatId, ?string $tipe, int $perPage = 15): LengthAwarePaginator
-    {
-        $query = PergerakanStok::query()->with(['obat', 'batch']);
+    public function getMovements(
+        ?int $obatId,
+        ?string $tipe,
+        int $perPage = 15,
+        ?string $startDate = null,
+        ?string $endDate = null
+    ): LengthAwarePaginator {
+        $query = PergerakanStok::query()->with(['obat.batches', 'batch', 'createdBy']);
 
         if (!is_null($obatId)) {
             $query->where('obat_id', $obatId);
@@ -211,6 +216,9 @@ class StockService
             $query->whereDate('created_at', '<=', $endDate);
         }
 
-        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+        return $query
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
     }
 }
