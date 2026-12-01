@@ -9,6 +9,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
+import { ModalPortal } from '../components/ModalPortal';
 import { SearchInput } from '../components/SearchInput';
 import { Button } from '../components/Button';
 import { TableSkeletonRows } from '../components/Skeleton';
@@ -340,12 +341,8 @@ export default function KelolaStok() {
 
       {/* Modal Penyesuaian Batch dengan Alasan */}
       {adjustingBatch && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="mediva-modal-in w-full max-w-md rounded-xl bg-white shadow-xl">
+        <ModalPortal destructive={false} onBackdropClick={closeAdjustModal}>
+          <div className="mediva-modal-in max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-mediva-border bg-white shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)]">
             <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
               <div>
                 <h3 className="text-base font-bold text-slate-800">Penyesuaian Stok Batch</h3>
@@ -469,7 +466,7 @@ export default function KelolaStok() {
               </div>
             </form>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

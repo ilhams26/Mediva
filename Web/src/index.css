@@ -89,7 +89,7 @@
 }
 
 .mediva-fade-up {
-  animation: mediva-fade-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mediva-fade-up 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes mediva-modal-in {
