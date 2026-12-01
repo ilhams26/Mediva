@@ -106,6 +106,7 @@ class StockMovementController extends Controller
                 'total_pemasukan' => (int) $mappedData->sum('pemasukan'),
                 'total_pengeluaran' => (int) $mappedData->sum('pengeluaran'),
                 'total_stok_akhir' => (int) array_sum($uniqueObatStock),
+                'total_stok_real' => (int) array_sum($uniqueObatStock),
                 'total_pergerakan' => (int) $movements->total(),
                 'total_obat' => count($uniqueObatStock),
             ],
@@ -140,13 +141,18 @@ class StockMovementController extends Controller
 
         $items = $query->paginate($perPage);
         $today = now()->toDateString();
+        $uniqueObatStock = [];
 
-        $mappedData = $items->map(function ($item) use ($today) {
+        $mappedData = $items->map(function ($item) use ($today, &$uniqueObatStock) {
             $stokReal = $item->obat
                 ? (int) $item->obat->batches
                     ->filter(fn ($b) => $b->expired_date && $b->expired_date->toDateString() >= $today)
                     ->sum('jumlah_sisa')
                 : 0;
+
+            if ($item->obat_id && !array_key_exists($item->obat_id, $uniqueObatStock)) {
+                $uniqueObatStock[$item->obat_id] = $stokReal;
+            }
 
             $orderDate = $item->order?->created_at ?? $item->created_at;
             $tanggal = $orderDate ? $orderDate->format('d/m/Y H:i') : '-';
@@ -155,6 +161,7 @@ class StockMovementController extends Controller
             return [
                 'id' => $item->id,
                 'order_id' => $item->order_id,
+                'obat_id' => $item->obat_id,
                 'kode_order' => $item->order?->kode_order ?? ('ORD-' . $item->order_id),
                 'order_source' => $item->order?->order_source ?? 'online',
                 'tanggal' => $tanggal,
@@ -175,6 +182,7 @@ class StockMovementController extends Controller
                 'total_penjualan' => (float) $mappedData->sum('pemasukan'),
                 'total_jumlah' => (int) $mappedData->sum('jumlah'),
                 'total_transaksi' => $uniqueOrders,
+                'total_stok_real' => (int) array_sum($uniqueObatStock),
             ],
             'pagination' => [
                 'current_page' => $items->currentPage(),
