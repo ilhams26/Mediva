@@ -872,8 +872,8 @@ export default function Pesanan() {
       {/* MODAL PREVIEW FOTO RESEP */}
       {previewResep && (
         <ModalPortal destructive={false} onBackdropClick={() => setPreviewResep(null)}>
-          <div className="mediva-modal-in max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-mediva-border bg-white shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)]">
-            <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
+          <div className="mediva-modal-in flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-mediva-border bg-white shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)]">
+            <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3">
               <div>
                 <h3 className="text-base font-bold text-slate-800">
                   Foto Resep RSP-{String(previewResep.id).padStart(3, '0')}
@@ -892,16 +892,16 @@ export default function Pesanan() {
               </button>
             </div>
 
-            <div className="p-6">
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
               {previewResep.foto_resep && !previewImageError ? (
                 <img
                   src={resolveStorageUrl(previewResep.foto_resep)}
                   alt={`Resep RSP-${previewResep.id}`}
                   onError={() => setPreviewImageError(true)}
-                  className="max-h-[60vh] w-full rounded-lg border border-slate-200 bg-slate-50 object-contain"
+                  className="max-h-[calc(90vh-148px)] w-auto max-w-full rounded-lg border border-slate-200 bg-slate-50 object-contain"
                 />
               ) : (
-                <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 py-12 text-center text-xs text-slate-500">
+                <div className="flex w-full flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 py-10 text-center text-xs text-slate-500">
                   <PhotoIcon className="mb-2 h-10 w-10 text-slate-400" aria-hidden="true" />
                   <p className="font-medium text-slate-700">Gambar resep tidak dapat dimuat</p>
                   {previewResep.foto_resep && (
@@ -913,7 +913,7 @@ export default function Pesanan() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-6 py-3.5">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-5 py-3">
               <StatusBadge status={previewResep.status} />
               <div className="flex items-center gap-2">
                 {previewResep.foto_resep && (
