@@ -1,8 +1,13 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import logo from "../assets/logo.png";
-import { Login3DBackground } from "../components/Login3DBackground";
+
+const Login3DBackground = lazy(() =>
+  import("../components/Login3DBackground").then((m) => ({
+    default: m.Login3DBackground,
+  }))
+);
 
 export function RoleSelector() {
   const navigate = useNavigate();
@@ -16,6 +21,34 @@ export function RoleSelector() {
   const [loading, setLoading] = useState(false);
   const [lookDown, setLookDown] = useState(0);
   const [eyesClosed, setEyesClosed] = useState(false);
+  const [show3D, setShow3D] = useState(false);
+
+  // Tunda pemuatan Three.js/WebGL hingga form login selesai render pertama kali
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion) return;
+
+    let cancelled = false;
+    const mount3D = () => {
+      if (!cancelled) setShow3D(true);
+    };
+
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(mount3D, { timeout: 300 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(id);
+      };
+    }
+
+    const timer = window.setTimeout(mount3D, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   const handlePointerMove = (e) => {
     if (!cardRef.current) return;
@@ -58,12 +91,20 @@ export function RoleSelector() {
 
   return (
     <div className="login-radial-bg fixed inset-0 flex h-screen w-screen flex-col items-center justify-end overflow-hidden pb-6 sm:pb-8 select-none">
-      {/* 3D WebGL Scene & Ambient Auroras */}
-      <Login3DBackground
-        stageRef={stageRef}
-        lookDown={lookDown}
-        eyesClosed={eyesClosed}
-      />
+      {/* Aurora glow blobs tampil instan tanpa menunggu Three.js */}
+      <div className="aurora-blob-1 pointer-events-none fixed -left-[120px] -top-[160px] z-0 h-[520px] w-[520px] rounded-full bg-[#42a5f5] opacity-40 blur-[90px]" />
+      <div className="aurora-blob-2 pointer-events-none fixed -bottom-[160px] -right-[100px] z-0 h-[460px] w-[460px] rounded-full bg-[#64b5f6] opacity-45 blur-[90px]" />
+
+      {/* 3D WebGL Scene dimuat lazy setelah first paint */}
+      {show3D && (
+        <Suspense fallback={null}>
+          <Login3DBackground
+            stageRef={stageRef}
+            lookDown={lookDown}
+            eyesClosed={eyesClosed}
+          />
+        </Suspense>
+      )}
 
       {/* Stage Wrapper */}
       <div
@@ -85,6 +126,8 @@ export function RoleSelector() {
             <img
               src={logo}
               alt="Mediva Logo"
+              decoding="async"
+              fetchPriority="high"
               className="h-11 w-auto drop-shadow-sm sm:h-12"
             />
           </div>
