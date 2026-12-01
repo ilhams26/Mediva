@@ -40,14 +40,21 @@ export const getStockReport = async (params = {}) => {
     }
   });
 
+  const totalStokReal = Array.from(uniqueObatMap.values()).reduce((acc, val) => acc + val, 0);
+
   return {
     items: normalizedRows,
-    summary: summary ?? {
-      total_pemasukan: normalizedRows.reduce((acc, curr) => acc + curr.pemasukan, 0),
-      total_pengeluaran: normalizedRows.reduce((acc, curr) => acc + curr.pengeluaran, 0),
-      total_stok_akhir: Array.from(uniqueObatMap.values()).reduce((acc, val) => acc + val, 0),
-      total_pergerakan: normalizedRows.length,
-      total_obat: uniqueObatMap.size,
+    summary: {
+      total_pemasukan:
+        summary?.total_pemasukan ??
+        normalizedRows.reduce((acc, curr) => acc + curr.pemasukan, 0),
+      total_pengeluaran:
+        summary?.total_pengeluaran ??
+        normalizedRows.reduce((acc, curr) => acc + curr.pengeluaran, 0),
+      total_stok_akhir: summary?.total_stok_real ?? summary?.total_stok_akhir ?? totalStokReal,
+      total_stok_real: summary?.total_stok_real ?? summary?.total_stok_akhir ?? totalStokReal,
+      total_pergerakan: summary?.total_pergerakan ?? normalizedRows.length,
+      total_obat: summary?.total_obat ?? uniqueObatMap.size,
     },
     pagination,
   };
@@ -86,13 +93,26 @@ export const getAdminSalesReport = async (params = {}) => {
   }));
 
   const uniqueOrders = new Set(normalizedRows.map((row) => row.order_id || row.kode_order)).size;
+  const uniqueObatMap = new Map();
+  normalizedRows.forEach((row) => {
+    const key = row.obat_id ?? row.nama_obat;
+    if (!uniqueObatMap.has(key)) {
+      uniqueObatMap.set(key, row.stok_real);
+    }
+  });
+  const totalStokReal = Array.from(uniqueObatMap.values()).reduce((acc, val) => acc + val, 0);
 
   return {
     items: normalizedRows,
-    summary: summary ?? {
-      total_penjualan: normalizedRows.reduce((acc, curr) => acc + curr.pemasukan, 0),
-      total_jumlah: normalizedRows.reduce((acc, curr) => acc + curr.jumlah, 0),
-      total_transaksi: uniqueOrders,
+    summary: {
+      total_penjualan:
+        summary?.total_penjualan ??
+        normalizedRows.reduce((acc, curr) => acc + curr.pemasukan, 0),
+      total_jumlah:
+        summary?.total_jumlah ??
+        normalizedRows.reduce((acc, curr) => acc + curr.jumlah, 0),
+      total_transaksi: summary?.total_transaksi ?? uniqueOrders,
+      total_stok_real: summary?.total_stok_real ?? totalStokReal,
     },
     pagination,
   };

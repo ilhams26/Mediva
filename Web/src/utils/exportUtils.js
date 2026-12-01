@@ -29,6 +29,17 @@ const formatIndoDateOnly = (date = new Date()) => {
 
 const formatRupiah = (val) => `Rp ${Math.round(Number(val) || 0).toLocaleString("id-ID")}`;
 
+const computeUniqueTotalStokReal = (rows = []) => {
+  const uniqueObatMap = new Map();
+  rows.forEach((row) => {
+    const key = row.obat_id ?? row.nama_obat ?? row.obat_nama;
+    if (!uniqueObatMap.has(key)) {
+      uniqueObatMap.set(key, Number(row.stok_real ?? row.stok_akhir ?? 0));
+    }
+  });
+  return Array.from(uniqueObatMap.values()).reduce((acc, val) => acc + val, 0);
+};
+
 /**
  * Export Laporan ke Excel (.xlsx) menggunakan ExcelJS
  */
@@ -199,6 +210,7 @@ export const exportInventoryToExcel = async ({
   const totalRow = worksheet.getRow(totalRowIndex);
   totalRow.height = 24;
   const totalFill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
+  const totalStokReal = computeUniqueTotalStokReal(data);
 
   if (isAdmin) {
     worksheet.mergeCells(`A${totalRowIndex}:D${totalRowIndex}`);
@@ -220,7 +232,9 @@ export const exportInventoryToExcel = async ({
     totVal.alignment = { horizontal: "right", vertical: "middle" };
 
     const totLast = worksheet.getCell(`G${totalRowIndex}`);
-    totLast.value = "-";
+    totLast.value = totalStokReal;
+    totLast.numFmt = "#,##0";
+    totLast.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF0F172A" } };
     totLast.alignment = { horizontal: "center", vertical: "middle" };
   } else {
     worksheet.mergeCells(`A${totalRowIndex}:D${totalRowIndex}`);
@@ -242,7 +256,9 @@ export const exportInventoryToExcel = async ({
     totOut.alignment = { horizontal: "center", vertical: "middle" };
 
     const totLast = worksheet.getCell(`G${totalRowIndex}`);
-    totLast.value = "-";
+    totLast.value = totalStokReal;
+    totLast.numFmt = "#,##0";
+    totLast.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF0F172A" } };
     totLast.alignment = { horizontal: "center", vertical: "middle" };
   }
 
@@ -336,6 +352,7 @@ export const exportInventoryToPdf = ({
   const totalItemObat = new Set(data.map((d) => d.obat_id || d.nama_obat)).size;
   const totalIn = data.reduce((acc, row) => acc + (Number(row.pemasukan) || 0), 0);
   const totalOut = data.reduce((acc, row) => acc + (Number(row.pengeluaran) || 0), 0);
+  const totalStokReal = computeUniqueTotalStokReal(data);
 
   doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
@@ -429,11 +446,11 @@ export const exportInventoryToPdf = ({
             },
           },
           {
-            content: "-",
+            content: totalStokReal.toLocaleString("id-ID"),
             styles: {
               halign: "center",
               fontStyle: "bold",
-              textColor: [100, 116, 139],
+              textColor: [30, 41, 59],
               fillColor: [219, 234, 254],
               fontSize: 8.5,
             },
@@ -474,11 +491,11 @@ export const exportInventoryToPdf = ({
             },
           },
           {
-            content: "-",
+            content: totalStokReal.toLocaleString("id-ID"),
             styles: {
               halign: "center",
               fontStyle: "bold",
-              textColor: [100, 116, 139],
+              textColor: [30, 41, 59],
               fillColor: [219, 234, 254],
               fontSize: 8.5,
             },

@@ -1,20 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  ArrowDownTrayIcon,
-  ArrowPathIcon,
-  ArrowUpTrayIcon,
-  BanknotesIcon,
   CalendarDaysIcon,
-  ClipboardDocumentListIcon,
-  CubeIcon,
   DocumentArrowDownIcon,
   DocumentTextIcon,
   PrinterIcon,
-  ShoppingBagIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { PageHeader } from "../components/PageHeader";
-import { StatCard } from "../components/StatCard";
 import { TableSkeletonRows } from "../components/Skeleton";
 import { ModalPortal } from "../components/ModalPortal";
 import { useAuth } from "../hooks/useAuth";
@@ -25,11 +17,39 @@ import { extractApiError } from "../utils/errorHelper";
 
 const formatRupiah = (val) => `Rp ${Math.round(Number(val) || 0).toLocaleString("id-ID")}`;
 
+const toLocalIsoDate = (date) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
+
+const getDefaultWeekRange = () => {
+  const end = new Date();
+  const start = new Date();
+  start.setDate(end.getDate() - 7);
+  return {
+    startDate: toLocalIsoDate(start),
+    endDate: toLocalIsoDate(end),
+  };
+};
+
 const formatDateShort = (dateStr) => {
   if (!dateStr) return "";
   const [y, m, d] = dateStr.split("-");
   if (!y || !m || !d) return dateStr;
   return `${d}/${m}/${y}`;
+};
+
+const computeUniqueStokReal = (rows = []) => {
+  const uniqueObatMap = new Map();
+  rows.forEach((row) => {
+    const key = row.obat_id ?? row.nama_obat ?? row.obat_nama;
+    if (!uniqueObatMap.has(key)) {
+      uniqueObatMap.set(key, Number(row.stok_real ?? row.stok_akhir ?? 0));
+    }
+  });
+  return Array.from(uniqueObatMap.values()).reduce((acc, val) => acc + val, 0);
 };
 
 const TIPE_BADGE = {
@@ -53,16 +73,25 @@ export function Laporan() {
   const roleName = user?.role === "admin" ? "Admin" : "Staf";
   const isAdmin = user?.role === "admin";
 
+  const defaultRange = useMemo(() => getDefaultWeekRange(), []);
+
   const [data, setData] = useState([]);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [queryState, setQueryState] = useState({ startDate: "", endDate: "", reloadKey: 0 });
+  const [startDate, setStartDate] = useState(defaultRange.startDate);
+  const [endDate, setEndDate] = useState(defaultRange.endDate);
+  const [queryState, setQueryState] = useState({
+    startDate: defaultRange.startDate,
+    endDate: defaultRange.endDate,
+    reloadKey: 0,
+  });
 
   // Modal konfirmasi ekspor ('excel' | 'pdf' | null)
   const [exportModal, setExportModal] = useState(null);
   const [exporting, setExporting] = useState(false);
+
+  const isDefaultRange =
+    startDate === defaultRange.startDate && endDate === defaultRange.endDate;
 
   const periodLabel = useMemo(() => {
     if (queryState.startDate && queryState.endDate) {
@@ -123,20 +152,12 @@ export function Laporan() {
   };
 
   const handleResetFilter = () => {
-    setStartDate("");
-    setEndDate("");
+    setStartDate(defaultRange.startDate);
+    setEndDate(defaultRange.endDate);
     setLoading(true);
     setQueryState((prev) => ({
-      startDate: "",
-      endDate: "",
-      reloadKey: prev.reloadKey + 1,
-    }));
-  };
-
-  const handleReload = () => {
-    setLoading(true);
-    setQueryState((prev) => ({
-      ...prev,
+      startDate: defaultRange.startDate,
+      endDate: defaultRange.endDate,
       reloadKey: prev.reloadKey + 1,
     }));
   };
@@ -154,7 +175,7 @@ export function Laporan() {
     if (!exportModal || data.length === 0) return;
 
     setExporting(true);
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = toLocalIsoDate(new Date());
     const baseName = isAdmin
       ? `Laporan_Penjualan_Mediva_${todayStr}`
       : `Laporan_Stok_Mediva_${todayStr}`;
@@ -186,81 +207,34 @@ export function Laporan() {
     }
   };
 
-  const adminStats = useMemo(() => {
+  const adminTotals = useMemo(() => {
     const totalPenjualan =
       summary?.total_penjualan ??
       data.reduce((acc, row) => acc + (Number(row.pemasukan) || 0), 0);
     const totalJumlah =
       summary?.total_jumlah ??
       data.reduce((acc, row) => acc + (Number(row.jumlah) || 0), 0);
-    const totalTransaksi =
-      summary?.total_transaksi ??
-      new Set(data.map((row) => row.order_id || row.kode_order)).size;
-    return { totalPenjualan, totalJumlah, totalTransaksi };
+    const totalStokReal = summary?.total_stok_real ?? computeUniqueStokReal(data);
+    return { totalPenjualan, totalJumlah, totalStokReal };
   }, [data, summary]);
 
-  const staffStats = useMemo(() => {
+  const staffTotals = useMemo(() => {
     const totalPemasukan =
       summary?.total_pemasukan ??
       data.reduce((acc, row) => acc + (Number(row.pemasukan) || 0), 0);
     const totalPengeluaran =
       summary?.total_pengeluaran ??
       data.reduce((acc, row) => acc + (Number(row.pengeluaran) || 0), 0);
-    const totalPergerakan = summary?.total_pergerakan ?? data.length;
-    return { totalPemasukan, totalPengeluaran, totalPergerakan };
+    const totalStokReal =
+      summary?.total_stok_real ??
+      summary?.total_stok_akhir ??
+      computeUniqueStokReal(data);
+    return { totalPemasukan, totalPengeluaran, totalStokReal };
   }, [data, summary]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader title={isAdmin ? "Laporan Penjualan" : "Laporan Pergerakan Stok"} />
-
-      {/* RINGKASAN KPI REALTIME */}
-      {isAdmin ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatCard
-            label="Total Pemasukan"
-            numericValue={adminStats.totalPenjualan}
-            formatter={formatRupiah}
-            loading={loading}
-            icon={BanknotesIcon}
-          />
-          <StatCard
-            label="Total Item Terjual"
-            numericValue={adminStats.totalJumlah}
-            loading={loading}
-            icon={CubeIcon}
-          />
-          <StatCard
-            label="Jumlah Transaksi"
-            numericValue={adminStats.totalTransaksi}
-            loading={loading}
-            icon={ShoppingBagIcon}
-          />
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <StatCard
-            label="Total Stok Masuk"
-            numericValue={staffStats.totalPemasukan}
-            formatter={(val) => `+${Math.round(Number(val) || 0).toLocaleString("id-ID")}`}
-            loading={loading}
-            icon={ArrowDownTrayIcon}
-          />
-          <StatCard
-            label="Total Stok Keluar"
-            numericValue={staffStats.totalPengeluaran}
-            formatter={(val) => `-${Math.round(Number(val) || 0).toLocaleString("id-ID")}`}
-            loading={loading}
-            icon={ArrowUpTrayIcon}
-          />
-          <StatCard
-            label="Total Pergerakan"
-            numericValue={staffStats.totalPergerakan}
-            loading={loading}
-            icon={ClipboardDocumentListIcon}
-          />
-        </div>
-      )}
 
       {/* FILTER PERIODE & TOMBOL EKSPOR */}
       <div className="rounded-xl border border-mediva-border-soft bg-white p-4 shadow-sm">
@@ -302,29 +276,16 @@ export function Laporan() {
               Terapkan
             </button>
 
-            {(startDate || endDate) && (
+            {!isDefaultRange && (
               <button
                 type="button"
                 onClick={handleResetFilter}
                 disabled={loading}
                 className="rounded-lg border border-mediva-border px-3 py-2 text-xs font-semibold text-mediva-muted transition hover:bg-slate-50 hover:text-mediva-text"
               >
-                Reset
+                Reset (7 Hari)
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={handleReload}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-mediva-border bg-white px-3 py-2 text-xs font-semibold text-mediva-text transition hover:bg-slate-50 disabled:opacity-60"
-            >
-              <ArrowPathIcon
-                className={`h-4 w-4 text-mediva-primary ${loading ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
-              <span>Muat Ulang</span>
-            </button>
           </form>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -392,9 +353,7 @@ export function Laporan() {
                         Belum ada data laporan
                       </p>
                       <p className="mt-0.5 text-xs text-slate-400">
-                        {startDate || endDate
-                          ? `Tidak ditemukan data pada periode ${periodLabel}.`
-                          : "Data akan tampil otomatis saat ada transaksi atau pergerakan stok."}
+                        Tidak ditemukan data pada periode {periodLabel}.
                       </p>
                     </div>
                   </td>
@@ -492,12 +451,14 @@ export function Laporan() {
                       Total Penjualan ({data.length} item)
                     </td>
                     <td className="px-4 py-3 text-center text-sm tabular-nums">
-                      {adminStats.totalJumlah.toLocaleString("id-ID")}
+                      {adminTotals.totalJumlah.toLocaleString("id-ID")}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right text-sm tabular-nums text-emerald-700">
-                      {formatRupiah(adminStats.totalPenjualan)}
+                      {formatRupiah(adminTotals.totalPenjualan)}
                     </td>
-                    <td className="px-4 py-3 text-center text-xs text-slate-400">-</td>
+                    <td className="px-4 py-3 text-center text-sm tabular-nums text-mediva-primary">
+                      {adminTotals.totalStokReal.toLocaleString("id-ID")}
+                    </td>
                   </tr>
                 ) : (
                   <tr className="border-t-2 border-blue-200 bg-blue-50/70 font-bold text-slate-800">
@@ -505,12 +466,14 @@ export function Laporan() {
                       Total Pergerakan ({data.length} catatan)
                     </td>
                     <td className="px-4 py-3 text-center text-sm tabular-nums text-emerald-700">
-                      +{staffStats.totalPemasukan.toLocaleString("id-ID")}
+                      +{staffTotals.totalPemasukan.toLocaleString("id-ID")}
                     </td>
                     <td className="px-4 py-3 text-center text-sm tabular-nums text-rose-700">
-                      -{staffStats.totalPengeluaran.toLocaleString("id-ID")}
+                      -{staffTotals.totalPengeluaran.toLocaleString("id-ID")}
                     </td>
-                    <td className="px-4 py-3 text-center text-xs text-slate-400">-</td>
+                    <td className="px-4 py-3 text-center text-sm tabular-nums text-mediva-primary">
+                      {staffTotals.totalStokReal.toLocaleString("id-ID")}
+                    </td>
                   </tr>
                 )}
               </tfoot>
@@ -587,7 +550,7 @@ export function Laporan() {
                   <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-2">
                     <span className="text-slate-500">Total Pemasukan</span>
                     <span className="font-bold text-emerald-600">
-                      {formatRupiah(adminStats.totalPenjualan)}
+                      {formatRupiah(adminTotals.totalPenjualan)}
                     </span>
                   </div>
                 )}

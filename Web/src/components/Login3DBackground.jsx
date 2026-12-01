@@ -14,12 +14,17 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
     if (!canvas) return;
 
     const V3 = THREE.Vector3;
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
     const scene = new THREE.Scene();
@@ -37,35 +42,14 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
     rimL.position.set(-3, 3, -2);
     scene.add(rimL);
 
-    /* ---------- Background 3D: Kapsul melayang ---------- */
+    /* ---------- Background 3D: Kapsul melayang (shared geometry & material) ---------- */
     const bg = new THREE.Group();
     scene.add(bg);
 
-    function capsule(c1, c2) {
-      const g = new THREE.Group();
-      const r = 0.28;
-      const h = 0.6;
-      const m1 = new THREE.MeshPhysicalMaterial({
-        color: c1,
-        roughness: 0.25,
-        clearcoat: 1,
-      });
-      const m2 = new THREE.MeshPhysicalMaterial({
-        color: c2,
-        roughness: 0.25,
-        clearcoat: 1,
-      });
-      const a = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), m1);
-      a.position.y = h / 2;
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), m2);
-      b.position.y = -h / 2;
-      const s1 = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m1);
-      s1.position.y = h;
-      const s2 = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m2);
-      s2.position.y = -h;
-      g.add(a, b, s1, s2);
-      return g;
-    }
+    const capRadius = 0.28;
+    const capHeight = 0.6;
+    const sharedCapCylGeo = new THREE.CylinderGeometry(capRadius, capRadius, capHeight, 16);
+    const sharedCapSphGeo = new THREE.SphereGeometry(capRadius, 16, 12);
 
     const pairs = [
       [0x1976d2, 0xffffff],
@@ -75,10 +59,29 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       [0x1565c0, 0x90caf9],
     ];
 
+    const sharedPairMaterials = pairs.map(([c1, c2]) => [
+      new THREE.MeshPhysicalMaterial({ color: c1, roughness: 0.25, clearcoat: 1 }),
+      new THREE.MeshPhysicalMaterial({ color: c2, roughness: 0.25, clearcoat: 1 }),
+    ]);
+
+    function capsule(m1, m2) {
+      const g = new THREE.Group();
+      const a = new THREE.Mesh(sharedCapCylGeo, m1);
+      a.position.y = capHeight / 2;
+      const b = new THREE.Mesh(sharedCapCylGeo, m2);
+      b.position.y = -capHeight / 2;
+      const s1 = new THREE.Mesh(sharedCapSphGeo, m1);
+      s1.position.y = capHeight;
+      const s2 = new THREE.Mesh(sharedCapSphGeo, m2);
+      s2.position.y = -capHeight;
+      g.add(a, b, s1, s2);
+      return g;
+    }
+
     const caps = [];
     for (let i = 0; i < 24; i++) {
-      const p = pairs[i % pairs.length];
-      const c = capsule(p[0], p[1]);
+      const [m1, m2] = sharedPairMaterials[i % sharedPairMaterials.length];
+      const c = capsule(m1, m2);
       const s = 0.5 + Math.random() * 0.8;
       c.scale.setScalar(s);
       c.position.set(
@@ -309,6 +312,7 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       wpp = (2 * 10 * Math.tan(THREE.MathUtils.degToRad(22.5))) / H;
       rp = Math.max(38, Math.min(54, H * 0.075, W * 0.13));
       poseArms(Math.min(2.4, (360 * 0.34) / rp));
+      place();
     }
 
     function place() {
@@ -387,7 +391,6 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       pts2.material.opacity = 0.7 + Math.sin(t * 2.7) * 0.25;
       pts2.rotation.z = t * 0.01;
 
-      place();
       renderer.render(scene, camera);
     }
 
@@ -397,21 +400,27 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', layout);
       window.removeEventListener('pointermove', handlePointerMove);
+      scene.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m.dispose());
+          } else {
+            obj.material.dispose();
+          }
+        }
+      });
+      starTex.dispose();
       renderer.dispose();
     };
   }, [stageRef]);
 
   return (
-    <>
-      {/* Aurora glow blobs */}
-      <div className="aurora-blob-1 pointer-events-none fixed -left-[120px] -top-[160px] z-0 h-[520px] w-[520px] rounded-full bg-[#42a5f5] opacity-40 blur-[90px]" />
-      <div className="aurora-blob-2 pointer-events-none fixed -bottom-[160px] -right-[100px] z-0 h-[460px] w-[460px] rounded-full bg-[#64b5f6] opacity-45 blur-[90px]" />
-
-      {/* 3D WebGL Canvas */}
-      <canvas
-        ref={canvasRef}
-        className="pointer-events-none fixed inset-0 z-[1] h-full w-full"
-      />
-    </>
+    <canvas
+      ref={canvasRef}
+      className="pointer-events-none fixed inset-0 z-[1] h-full w-full"
+    />
   );
 }
+
+export default Login3DBackground;
