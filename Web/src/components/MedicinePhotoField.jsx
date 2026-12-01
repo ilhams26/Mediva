@@ -2,10 +2,6 @@ import { useEffect, useMemo, useRef } from 'react';
 import { PhotoIcon, ArrowUpTrayIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { resolveStorageUrl, validateImageFile } from '../utils/urlHelper';
 
-/**
- * Input upload foto obat aman (hanya JPG, JPEG, PNG, maks. 2 MB) dengan preview langsung.
- * Pada mode edit, jika `file` null dan `existingUrl` tersedia, foto lama tetap ditampilkan.
- */
 export function MedicinePhotoField({
   file,
   existingUrl = '',
@@ -117,7 +113,7 @@ export function MedicinePhotoField({
           ) : (
             <p className="text-xs text-gray-500">
               {isEdit
-                ? 'Kosongkan jika tidak ingin mengubah foto saat ini · Format JPG, JPEG, atau PNG (Maks. 2 MB)'
+                ? 'Kosongkan jika tidak ingin mengubah foto saat ini.'
                 : 'Format JPG, JPEG, atau PNG · Ukuran maksimal 2 MB'}
             </p>
           )}

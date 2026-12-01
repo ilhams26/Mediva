@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowPathIcon,
+  ArrowTopRightOnSquareIcon,
   BanknotesIcon,
   CheckBadgeIcon,
   CheckCircleIcon,
@@ -318,15 +319,6 @@ export default function Pesanan() {
             )}
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => (activeTab === 'orders' ? loadOrders() : loadReseps())}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-mediva-border-soft bg-white px-3.5 py-2 text-xs font-semibold text-mediva-text shadow-sm transition hover:bg-mediva-page"
-        >
-          <ArrowPathIcon className="h-4 w-4 text-mediva-primary" aria-hidden="true" />
-          <span>Muat Ulang</span>
-        </button>
       </div>
 
       {/* TAB 1: DAFTAR PESANAN */}
@@ -344,6 +336,15 @@ export default function Pesanan() {
             />
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={loadOrders}
+                className="inline-flex h-[38px] items-center gap-1.5 rounded-[5px] border border-mediva-border-soft bg-white px-3.5 text-xs font-semibold text-mediva-text transition hover:bg-mediva-page"
+              >
+                <ArrowPathIcon className="h-4 w-4 text-mediva-primary" aria-hidden="true" />
+                <span>Muat Ulang</span>
+              </button>
+
               <select
                 aria-label="Filter sumber pesanan"
                 value={sourceFilter}
@@ -568,20 +569,31 @@ export default function Pesanan() {
               className="w-full sm:w-80 lg:w-1/3"
             />
 
-            <select
-              aria-label="Filter status resep"
-              value={resepStatusFilter}
-              onChange={(e) => {
-                setResepStatusFilter(e.target.value);
-                setResepPage(1);
-              }}
-              className="h-[38px] rounded-[5px] border border-mediva-border-soft bg-white px-3 text-xs font-medium text-mediva-text focus:border-mediva-primary focus:outline-none"
-            >
-              <option value="">Semua Status Resep</option>
-              <option value="menunggu_validasi">Menunggu Validasi</option>
-              <option value="disetujui">Disetujui</option>
-              <option value="ditolak">Ditolak</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={loadReseps}
+                className="inline-flex h-[38px] items-center gap-1.5 rounded-[5px] border border-mediva-border-soft bg-white px-3.5 text-xs font-semibold text-mediva-text transition hover:bg-mediva-page"
+              >
+                <ArrowPathIcon className="h-4 w-4 text-mediva-primary" aria-hidden="true" />
+                <span>Muat Ulang</span>
+              </button>
+
+              <select
+                aria-label="Filter status resep"
+                value={resepStatusFilter}
+                onChange={(e) => {
+                  setResepStatusFilter(e.target.value);
+                  setResepPage(1);
+                }}
+                className="h-[38px] rounded-[5px] border border-mediva-border-soft bg-white px-3 text-xs font-medium text-mediva-text focus:border-mediva-primary focus:outline-none"
+              >
+                <option value="">Semua Status Resep</option>
+                <option value="menunggu_validasi">Menunggu Validasi</option>
+                <option value="disetujui">Disetujui</option>
+                <option value="ditolak">Ditolak</option>
+              </select>
+            </div>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-mediva-border-soft bg-white shadow-sm">
@@ -648,7 +660,7 @@ export default function Pesanan() {
                               className="inline-flex items-center gap-1.5 rounded-lg border border-mediva-border-soft bg-white px-3 py-1.5 text-xs font-semibold text-mediva-primary transition hover:bg-mediva-page"
                             >
                               <PhotoIcon className="h-4 w-4" aria-hidden="true" />
-                              <span>Lihat Resep</span>
+                              <span>Preview</span>
                             </button>
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5">
@@ -904,31 +916,16 @@ export default function Pesanan() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-6 py-3.5">
               <StatusBadge status={previewResep.status} />
               <div className="flex items-center gap-2">
-                {previewResep.status === 'menunggu_validasi' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = previewResep;
-                        setPreviewResep(null);
-                        openResepConfirm(target, 'ditolak');
-                      }}
-                      className="rounded-lg bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700"
-                    >
-                      Tolak Resep
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const target = previewResep;
-                        setPreviewResep(null);
-                        openResepConfirm(target, 'disetujui');
-                      }}
-                      className="rounded-lg bg-green-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-green-700"
-                    >
-                      Setujui Resep
-                    </button>
-                  </>
+                {previewResep.foto_resep && (
+                  <a
+                    href={resolveStorageUrl(previewResep.foto_resep)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-mediva-primary px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-mediva-primary/90"
+                  >
+                    <ArrowTopRightOnSquareIcon className="h-4 w-4" aria-hidden="true" />
+                    <span>Lihat Resep</span>
+                  </a>
                 )}
                 <button
                   type="button"
