@@ -155,11 +155,6 @@ class StockService
      *
      * @return \Illuminate\Support\Collection<int, \App\Models\Batch>
      */
-<<<<<<< HEAD
-    public function getMovements(?int $obatId, ?string $tipe, ?string $startDate = null, ?string $endDate = null, int $perPage = 100)
-    {
-        $query = PergerakanStok::query()->with(['obat', 'createdBy', 'batch']);
-=======
     public function expiringSoonBatches(int $days = 30): \Illuminate\Support\Collection
     {
         $today = now()->toDateString();
@@ -199,7 +194,6 @@ class StockService
     public function getMovements(?int $obatId, ?string $tipe, int $perPage = 15): LengthAwarePaginator
     {
         $query = PergerakanStok::query()->with(['obat', 'batch']);
->>>>>>> 9c29be625919fa744ddc5899beb6ca668189ecfe
 
         if (!is_null($obatId)) {
             $query->where('obat_id', $obatId);

@@ -156,7 +156,6 @@ export default function Laporan() {
           {/* TABEL DATA */}
           <div className="overflow-x-auto rounded-xl">
             {isAdmin ? (
-              /* TABEL LAPORAN ADMIN (Persis sesuai gambar: No, Tanggal, Nama Obat, Jumlah, Pemasukan, Stok Real) */
               <table className="w-full border-collapse text-xs text-left">
                 <thead>
                   <tr className="bg-[#1976D2] text-white">
