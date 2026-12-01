@@ -3,14 +3,11 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { MEDIVA_LOGO_BASE64 } from "../assets/logoBase64";
 
-/**
- * Helper untuk format tanggal Indonesia
- */
 const formatIndoDateTime = (date = new Date()) => {
   const d = new Date(date);
   const months = [
     "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
-    "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
   ];
   const day = d.getDate();
   const month = months[d.getMonth()];
@@ -25,23 +22,24 @@ const formatIndoDateOnly = (date = new Date()) => {
   const d = new Date(date);
   const months = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-    "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
   ];
   return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
 };
 
+const formatRupiah = (val) => `Rp ${Math.round(Number(val) || 0).toLocaleString("id-ID")}`;
+
 /**
  * Export Laporan ke Excel (.xlsx) menggunakan ExcelJS
- * Menyesuaikan layout Staff vs Admin sesuai mockup
  */
 export const exportInventoryToExcel = async ({
   data = [],
-  roleName = "staff",
+  roleName = "Staf",
   fileName = "Laporan.xlsx",
+  periodLabel = "Semua Periode",
 }) => {
   if (!data || data.length === 0) {
-    alert("Tidak ada data untuk diexport!");
-    return;
+    return false;
   }
 
   const isAdmin = roleName.toLowerCase() === "admin";
@@ -53,7 +51,6 @@ export const exportInventoryToExcel = async ({
     views: [{ showGridLines: true }],
   });
 
-  // 1. Tambahkan Logo Mediva ke Excel (di area A1:B2)
   try {
     const base64Data = MEDIVA_LOGO_BASE64.replace(/^data:image\/\w+;base64,/, "");
     const imageId = workbook.addImage({
@@ -72,34 +69,31 @@ export const exportInventoryToExcel = async ({
   worksheet.getRow(1).height = 28;
   worksheet.getRow(2).height = 24;
 
-  // 2. Judul
-  worksheet.mergeCells("C1:F1");
+  worksheet.mergeCells("C1:G1");
   const titleCell = worksheet.getCell("C1");
   titleCell.value = isAdmin ? "LAPORAN PENJUALAN OBAT" : "LAPORAN PERGERAKAN STOK";
-  titleCell.font = { name: "Arial", size: 14, bold: true, color: { argb: "FF000000" } };
+  titleCell.font = { name: "Arial", size: 14, bold: true, color: { argb: "FF0F172A" } };
   titleCell.alignment = { horizontal: "left", vertical: "middle" };
 
-  // 3. Metadata
-  const metaStyle = { name: "Arial", size: 10, color: { argb: "FF000000" } };
+  const metaStyle = { name: "Arial", size: 10, color: { argb: "FF334155" } };
   worksheet.getRow(3).height = 20;
   worksheet.getCell("A3").value = `Tanggal Cetak : ${formatIndoDateTime()}`;
   worksheet.getCell("A3").font = metaStyle;
 
   worksheet.getRow(4).height = 20;
-  worksheet.getCell("A4").value = `Dicetak Oleh  : ${roleName.toLowerCase()}`;
+  worksheet.getCell("A4").value = `Dicetak Oleh  : ${roleName}`;
   worksheet.getCell("A4").font = metaStyle;
 
   worksheet.getRow(5).height = 20;
-  worksheet.getCell("A5").value = "Status        : Laporan Lengkap";
+  worksheet.getCell("A5").value = `Periode       : ${periodLabel}`;
   worksheet.getCell("A5").font = metaStyle;
 
   worksheet.getRow(6).height = 12;
 
-  // 4. Header Kolom
   worksheet.getRow(7).height = 26;
   const headerColKeys = isAdmin
-    ? ["No", "Tanggal", "Nama Obat", "Jumlah", "Pemasukan", "Stok Real"]
-    : ["No", "Tanggal", "Nama Obat", "Pemasukan", "Pengeluaran", "Stok Akhir"];
+    ? ["No", "Tanggal", "Kode Pesanan", "Nama Obat", "Jumlah", "Pemasukan (Rp)", "Stok Real"]
+    : ["No", "Tanggal", "Nama Obat", "Batch", "Stok Masuk", "Stok Keluar", "Stok Real"];
 
   const thinBorder = {
     top: { style: "thin", color: { argb: "FFD1D5DB" } },
@@ -117,17 +111,21 @@ export const exportInventoryToExcel = async ({
     cell.border = thinBorder;
   });
 
-  // 5. Data Rows
-  let currentRow = 8;
-  let totalSum = 0;
+  const startRow = 8;
+  let totalPemasukanRp = 0;
+  let totalQtyTerjual = 0;
+  let totalStokMasuk = 0;
+  let totalStokKeluar = 0;
 
   data.forEach((item, idx) => {
-    const row = worksheet.getRow(currentRow + idx);
+    const row = worksheet.getRow(startRow + idx);
     row.height = 22;
 
     if (isAdmin) {
+      const qtyNum = Number(item.jumlah || 0);
       const pemasukanNum = Number(item.pemasukan || 0);
-      totalSum += pemasukanNum;
+      totalQtyTerjual += qtyNum;
+      totalPemasukanRp += pemasukanNum;
 
       row.getCell(1).value = idx + 1;
       row.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
@@ -135,23 +133,31 @@ export const exportInventoryToExcel = async ({
       row.getCell(2).value = item.tanggal || "-";
       row.getCell(2).alignment = { horizontal: "center", vertical: "middle" };
 
-      row.getCell(3).value = item.nama_obat || "-";
+      row.getCell(3).value = item.kode_order || "-";
       row.getCell(3).alignment = { horizontal: "center", vertical: "middle" };
 
-      row.getCell(4).value = Number(item.jumlah || 0);
-      row.getCell(4).alignment = { horizontal: "center", vertical: "middle" };
+      row.getCell(4).value = item.nama_obat || "-";
+      row.getCell(4).alignment = { horizontal: "left", vertical: "middle" };
 
-      row.getCell(5).value = pemasukanNum;
+      row.getCell(5).value = qtyNum;
       row.getCell(5).numFmt = "#,##0";
-      row.getCell(5).font = { name: "Arial", size: 10, bold: true, color: { argb: "FF16A34A" } };
       row.getCell(5).alignment = { horizontal: "center", vertical: "middle" };
 
-      row.getCell(6).value = Number(item.stok_real || 0);
-      row.getCell(6).alignment = { horizontal: "center", vertical: "middle" };
-      row.getCell(6).font = { name: "Arial", size: 10, bold: true };
+      row.getCell(6).value = pemasukanNum;
+      row.getCell(6).numFmt = '"Rp "#,##0';
+      row.getCell(6).font = { name: "Arial", size: 10, bold: true, color: { argb: "FF16A34A" } };
+      row.getCell(6).alignment = { horizontal: "right", vertical: "middle" };
+
+      row.getCell(7).value = Number(item.stok_real || 0);
+      row.getCell(7).numFmt = "#,##0";
+      row.getCell(7).alignment = { horizontal: "center", vertical: "middle" };
+      row.getCell(7).font = { name: "Arial", size: 10, bold: true };
     } else {
-      const stokAkhir = Number(item.stok_akhir ?? item.jumlah ?? 0);
-      totalSum += stokAkhir;
+      const masuk = Number(item.pemasukan || 0);
+      const keluar = Number(item.pengeluaran || 0);
+      const stokReal = Number(item.stok_real ?? item.stok_akhir ?? 0);
+      totalStokMasuk += masuk;
+      totalStokKeluar += keluar;
 
       row.getCell(1).value = idx + 1;
       row.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
@@ -159,24 +165,29 @@ export const exportInventoryToExcel = async ({
       row.getCell(2).value = item.tanggal || "-";
       row.getCell(2).alignment = { horizontal: "center", vertical: "middle" };
 
-      row.getCell(3).value = item.nama_obat || "-";
-      row.getCell(3).alignment = { horizontal: "center", vertical: "middle" };
+      row.getCell(3).value = item.nama_obat || item.obat_nama || "-";
+      row.getCell(3).alignment = { horizontal: "left", vertical: "middle" };
 
-      row.getCell(4).value = Number(item.pemasukan || 0);
-      row.getCell(4).numFmt = "#,##0";
+      row.getCell(4).value = item.batch_number || "-";
       row.getCell(4).alignment = { horizontal: "center", vertical: "middle" };
 
-      row.getCell(5).value = Number(item.pengeluaran || 0);
+      row.getCell(5).value = masuk;
       row.getCell(5).numFmt = "#,##0";
+      row.getCell(5).font = { name: "Arial", size: 10, bold: masuk > 0, color: { argb: masuk > 0 ? "FF16A34A" : "FF64748B" } };
       row.getCell(5).alignment = { horizontal: "center", vertical: "middle" };
 
-      row.getCell(6).value = stokAkhir;
+      row.getCell(6).value = keluar;
       row.getCell(6).numFmt = "#,##0";
+      row.getCell(6).font = { name: "Arial", size: 10, bold: keluar > 0, color: { argb: keluar > 0 ? "FFDC2626" : "FF64748B" } };
       row.getCell(6).alignment = { horizontal: "center", vertical: "middle" };
-      row.getCell(6).font = { name: "Arial", size: 10, bold: true };
+
+      row.getCell(7).value = stokReal;
+      row.getCell(7).numFmt = "#,##0";
+      row.getCell(7).alignment = { horizontal: "center", vertical: "middle" };
+      row.getCell(7).font = { name: "Arial", size: 10, bold: true };
     }
 
-    for (let c = 1; c <= 6; c++) {
+    for (let c = 1; c <= 7; c++) {
       row.getCell(c).border = thinBorder;
       if (!row.getCell(c).font) {
         row.getCell(c).font = { name: "Arial", size: 10 };
@@ -184,40 +195,81 @@ export const exportInventoryToExcel = async ({
     }
   });
 
-  // 6. Baris Total (Tampilan persis sesuai gambar mockup untuk Admin & Staff)
-  const totalRowIndex = currentRow + data.length;
+  const totalRowIndex = startRow + data.length;
   const totalRow = worksheet.getRow(totalRowIndex);
   totalRow.height = 24;
+  const totalFill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
 
-  // Gabungkan Kolom A s/d E dengan label TOTAL / TOTAL PENJUALAN
-  worksheet.mergeCells(`A${totalRowIndex}:E${totalRowIndex}`);
-  const totLabel = worksheet.getCell(`A${totalRowIndex}`);
-  totLabel.value = isAdmin ? "TOTAL PENJUALAN" : "TOTAL";
-  totLabel.font = { name: "Arial", size: 10, bold: true };
-  totLabel.alignment = { horizontal: "center", vertical: "middle" };
-  totLabel.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } }; // Biru muda lembut
+  if (isAdmin) {
+    worksheet.mergeCells(`A${totalRowIndex}:D${totalRowIndex}`);
+    const totLabel = worksheet.getCell(`A${totalRowIndex}`);
+    totLabel.value = "TOTAL PENJUALAN";
+    totLabel.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF0F172A" } };
+    totLabel.alignment = { horizontal: "center", vertical: "middle" };
 
-  // Kolom F dengan teks angka hijau tebal persis seperti di gambar
-  const totVal = worksheet.getCell(`F${totalRowIndex}`);
-  totVal.value = totalSum;
-  totVal.numFmt = "#,##0";
-  totVal.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF16A34A" } }; // Warna hijau tebal
-  totVal.alignment = { horizontal: "center", vertical: "middle" };
-  totVal.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBEAFE" } };
+    const totQty = worksheet.getCell(`E${totalRowIndex}`);
+    totQty.value = totalQtyTerjual;
+    totQty.numFmt = "#,##0";
+    totQty.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF0F172A" } };
+    totQty.alignment = { horizontal: "center", vertical: "middle" };
 
-  for (let c = 1; c <= 6; c++) {
+    const totVal = worksheet.getCell(`F${totalRowIndex}`);
+    totVal.value = totalPemasukanRp;
+    totVal.numFmt = '"Rp "#,##0';
+    totVal.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF16A34A" } };
+    totVal.alignment = { horizontal: "right", vertical: "middle" };
+
+    const totLast = worksheet.getCell(`G${totalRowIndex}`);
+    totLast.value = "-";
+    totLast.alignment = { horizontal: "center", vertical: "middle" };
+  } else {
+    worksheet.mergeCells(`A${totalRowIndex}:D${totalRowIndex}`);
+    const totLabel = worksheet.getCell(`A${totalRowIndex}`);
+    totLabel.value = "TOTAL PERGERAKAN";
+    totLabel.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF0F172A" } };
+    totLabel.alignment = { horizontal: "center", vertical: "middle" };
+
+    const totIn = worksheet.getCell(`E${totalRowIndex}`);
+    totIn.value = totalStokMasuk;
+    totIn.numFmt = "#,##0";
+    totIn.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF16A34A" } };
+    totIn.alignment = { horizontal: "center", vertical: "middle" };
+
+    const totOut = worksheet.getCell(`F${totalRowIndex}`);
+    totOut.value = totalStokKeluar;
+    totOut.numFmt = "#,##0";
+    totOut.font = { name: "Arial", size: 10, bold: true, color: { argb: "FFDC2626" } };
+    totOut.alignment = { horizontal: "center", vertical: "middle" };
+
+    const totLast = worksheet.getCell(`G${totalRowIndex}`);
+    totLast.value = "-";
+    totLast.alignment = { horizontal: "center", vertical: "middle" };
+  }
+
+  for (let c = 1; c <= 7; c++) {
+    totalRow.getCell(c).fill = totalFill;
     totalRow.getCell(c).border = thinBorder;
   }
 
-  // 7. Lebar Kolom
-  worksheet.columns = [
-    { key: "no", width: 7 },
-    { key: "tanggal", width: 22 },
-    { key: "nama_obat", width: 34 },
-    { key: "col4", width: 16 },
-    { key: "col5", width: 18 },
-    { key: "col6", width: 16 },
-  ];
+  worksheet.columns = isAdmin
+    ? [
+        { key: "no", width: 6 },
+        { key: "tanggal", width: 18 },
+        { key: "kode", width: 20 },
+        { key: "nama_obat", width: 32 },
+        { key: "jumlah", width: 12 },
+        { key: "pemasukan", width: 20 },
+        { key: "stok_real", width: 13 },
+      ]
+    : [
+        { key: "no", width: 6 },
+        { key: "tanggal", width: 18 },
+        { key: "nama_obat", width: 32 },
+        { key: "batch", width: 18 },
+        { key: "masuk", width: 14 },
+        { key: "keluar", width: 14 },
+        { key: "stok_real", width: 13 },
+      ];
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
@@ -231,25 +283,25 @@ export const exportInventoryToExcel = async ({
   anchor.click();
   document.body.removeChild(anchor);
   URL.revokeObjectURL(url);
+  return true;
 };
 
 /**
- * Cetak Laporan ke PDF dengan tampilan persis sesuai Mockup
+ * Cetak Laporan ke PDF
  */
 export const exportInventoryToPdf = ({
   data = [],
-  roleName = "Staff",
+  roleName = "Staf",
   fileName = "Laporan.pdf",
+  periodLabel = "Semua Periode",
 }) => {
   if (!data || data.length === 0) {
-    alert("Tidak ada data untuk dicetak!");
-    return;
+    return false;
   }
 
   const isAdmin = roleName.toLowerCase() === "admin";
   const doc = new jsPDF("p", "mm", "a4");
 
-  // 1. Logo Mediva di tengah atas
   try {
     const logoWidth = 36;
     const logoHeight = 15.8;
@@ -259,27 +311,31 @@ export const exportInventoryToPdf = ({
     console.error("Gagal memuat logo ke PDF:", err);
   }
 
-  // 2. Teks di bawah Logo
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(30, 41, 59);
-  doc.text(isAdmin ? "Laporan Penjualan Obat" : "Laporan Inventori Obat", 105, 29, { align: "center" });
+  doc.text(
+    isAdmin ? "Laporan Penjualan Obat" : "Laporan Pergerakan Stok Obat",
+    105,
+    29,
+    { align: "center" }
+  );
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
   doc.setTextColor(100, 116, 139);
-  doc.text("Sistem Manajemen Apotek", 105, 33.5, { align: "center" });
+  doc.text("Sistem Manajemen Apotek Mediva", 105, 33.5, { align: "center" });
 
-  // 3. Garis Biru Pembatas
   doc.setDrawColor(25, 118, 210);
   doc.setLineWidth(0.7);
   doc.line(14, 37, 196, 37);
 
-  // 4. Informasi Metadata (2 Kolom)
-  const totalItemObat = new Set(data.map((d) => d.nama_obat || d.obat_id)).size;
-  const totalSum = isAdmin
-    ? data.reduce((acc, row) => acc + (Number(row.pemasukan) || 0), 0)
-    : data.reduce((acc, row) => acc + (Number(row.stok_akhir) || 0), 0);
+  const totalPemasukanRp = data.reduce((acc, row) => acc + (Number(row.pemasukan) || 0), 0);
+  const totalQtyTerjual = data.reduce((acc, row) => acc + (Number(row.jumlah) || 0), 0);
+  const totalTransaksi = new Set(data.map((d) => d.order_id || d.kode_order)).size;
+  const totalItemObat = new Set(data.map((d) => d.obat_id || d.nama_obat)).size;
+  const totalIn = data.reduce((acc, row) => acc + (Number(row.pemasukan) || 0), 0);
+  const totalOut = data.reduce((acc, row) => acc + (Number(row.pengeluaran) || 0), 0);
 
   doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
@@ -290,53 +346,52 @@ export const exportInventoryToPdf = ({
   doc.setFont("helvetica", "bold");
   doc.text("Tanggal Cetak", 14, yStart);
   doc.text("Dicetak Oleh", 14, yStart + lineSpacing);
-  doc.text("Status", 14, yStart + lineSpacing * 2);
+  doc.text("Periode", 14, yStart + lineSpacing * 2);
 
   doc.setFont("helvetica", "normal");
   doc.text(`:  ${formatIndoDateTime()}`, 40, yStart);
   doc.text(`:  ${roleName}`, 40, yStart + lineSpacing);
-  doc.text(`:  Laporan Lengkap`, 40, yStart + lineSpacing * 2);
+  doc.text(`:  ${periodLabel}`, 40, yStart + lineSpacing * 2);
 
   const xRight = 118;
   doc.setFont("helvetica", "bold");
-  doc.text(isAdmin ? "Total Transaksi" : "Total Obat", xRight, yStart);
-  doc.text(isAdmin ? "Total Obat Terjual" : "Total Pemasukan", xRight, yStart + lineSpacing);
-  doc.text(isAdmin ? "Total Penjualan" : "Total Pengeluaran", xRight, yStart + lineSpacing * 2);
+  doc.text(isAdmin ? "Total Transaksi" : "Jumlah Obat", xRight, yStart);
+  doc.text(isAdmin ? "Total Item Terjual" : "Total Stok Masuk", xRight, yStart + lineSpacing);
+  doc.text(isAdmin ? "Total Pemasukan" : "Total Stok Keluar", xRight, yStart + lineSpacing * 2);
 
   doc.setFont("helvetica", "normal");
   if (isAdmin) {
-    const totalQty = data.reduce((acc, row) => acc + (Number(row.jumlah) || 0), 0);
-    doc.text(`:  ${data.length} transaksi`, xRight + 34, yStart);
-    doc.text(`:  ${totalQty} item`, xRight + 34, yStart + lineSpacing);
-    doc.text(`:  Rp ${totalSum.toLocaleString("id-ID")}`, xRight + 34, yStart + lineSpacing * 2);
+    doc.text(`:  ${totalTransaksi} transaksi`, xRight + 34, yStart);
+    doc.text(`:  ${totalQtyTerjual.toLocaleString("id-ID")} unit`, xRight + 34, yStart + lineSpacing);
+    doc.text(`:  ${formatRupiah(totalPemasukanRp)}`, xRight + 34, yStart + lineSpacing * 2);
   } else {
-    const totalIn = data.reduce((acc, row) => acc + (Number(row.pemasukan) || 0), 0);
-    const totalOut = data.reduce((acc, row) => acc + (Number(row.pengeluaran) || 0), 0);
-    doc.text(`:  ${totalItemObat} item`, xRight + 34, yStart);
-    doc.text(`:  ${totalIn.toLocaleString("id-ID")} unit`, xRight + 34, yStart + lineSpacing);
-    doc.text(`:  ${totalOut.toLocaleString("id-ID")} unit`, xRight + 34, yStart + lineSpacing * 2);
+    doc.text(`:  ${totalItemObat} obat`, xRight + 34, yStart);
+    doc.text(`:  +${totalIn.toLocaleString("id-ID")} unit`, xRight + 34, yStart + lineSpacing);
+    doc.text(`:  -${totalOut.toLocaleString("id-ID")} unit`, xRight + 34, yStart + lineSpacing * 2);
   }
 
-  // 5. Tabel AutoTable
   const headers = isAdmin
-    ? ["No", "Tanggal", "Nama Obat", "Jumlah", "Pemasukan", "Stok Real"]
-    : ["No", "Obat", "Pemasukan", "Pengeluaran", "Stok Real"];
+    ? ["No", "Tanggal", "Kode Pesanan", "Nama Obat", "Qty", "Pemasukan", "Stok Real"]
+    : ["No", "Tanggal", "Nama Obat", "Batch", "Masuk", "Keluar", "Stok Real"];
 
   const rows = isAdmin
     ? data.map((row, idx) => [
         idx + 1,
         row.tanggal || "-",
+        row.kode_order || "-",
         row.nama_obat || "-",
-        Number(row.jumlah || 0),
-        Number(row.pemasukan || 0).toLocaleString("id-ID"),
+        Number(row.jumlah || 0).toLocaleString("id-ID"),
+        formatRupiah(row.pemasukan),
         Number(row.stok_real || 0).toLocaleString("id-ID"),
       ])
     : data.map((row, idx) => [
         idx + 1,
-        row.nama_obat || "-",
+        row.tanggal || "-",
+        row.nama_obat || row.obat_nama || "-",
+        row.batch_number || "-",
         Number(row.pemasukan || 0).toLocaleString("id-ID"),
         Number(row.pengeluaran || 0).toLocaleString("id-ID"),
-        Number(row.stok_akhir || 0).toLocaleString("id-ID"),
+        Number(row.stok_real ?? row.stok_akhir ?? 0).toLocaleString("id-ID"),
       ]);
 
   const footContent = isAdmin
@@ -344,7 +399,7 @@ export const exportInventoryToPdf = ({
         [
           {
             content: "TOTAL PENJUALAN",
-            colSpan: 5,
+            colSpan: 4,
             styles: {
               halign: "center",
               fontStyle: "bold",
@@ -354,11 +409,31 @@ export const exportInventoryToPdf = ({
             },
           },
           {
-            content: totalSum.toLocaleString("id-ID"),
+            content: totalQtyTerjual.toLocaleString("id-ID"),
             styles: {
               halign: "center",
               fontStyle: "bold",
+              textColor: [30, 41, 59],
+              fillColor: [219, 234, 254],
+              fontSize: 8.5,
+            },
+          },
+          {
+            content: formatRupiah(totalPemasukanRp),
+            styles: {
+              halign: "right",
+              fontStyle: "bold",
               textColor: [22, 163, 74],
+              fillColor: [219, 234, 254],
+              fontSize: 8.5,
+            },
+          },
+          {
+            content: "-",
+            styles: {
+              halign: "center",
+              fontStyle: "bold",
+              textColor: [100, 116, 139],
               fillColor: [219, 234, 254],
               fontSize: 8.5,
             },
@@ -368,23 +443,43 @@ export const exportInventoryToPdf = ({
     : [
         [
           {
-            content: "TOTAL STOK REAL",
+            content: "TOTAL PERGERAKAN",
             colSpan: 4,
             styles: {
-              halign: "right",
+              halign: "center",
               fontStyle: "bold",
-              textColor: [21, 101, 192],
-              fillColor: [227, 242, 253],
+              textColor: [30, 41, 59],
+              fillColor: [219, 234, 254],
               fontSize: 8.5,
             },
           },
           {
-            content: totalSum.toLocaleString("id-ID"),
+            content: `+${totalIn.toLocaleString("id-ID")}`,
             styles: {
               halign: "center",
               fontStyle: "bold",
-              textColor: [21, 101, 192],
-              fillColor: [227, 242, 253],
+              textColor: [22, 163, 74],
+              fillColor: [219, 234, 254],
+              fontSize: 8.5,
+            },
+          },
+          {
+            content: `-${totalOut.toLocaleString("id-ID")}`,
+            styles: {
+              halign: "center",
+              fontStyle: "bold",
+              textColor: [220, 38, 38],
+              fillColor: [219, 234, 254],
+              fontSize: 8.5,
+            },
+          },
+          {
+            content: "-",
+            styles: {
+              halign: "center",
+              fontStyle: "bold",
+              textColor: [100, 116, 139],
+              fillColor: [219, 234, 254],
               fontSize: 8.5,
             },
           },
@@ -400,12 +495,12 @@ export const exportInventoryToPdf = ({
       fillColor: [25, 118, 210],
       textColor: [255, 255, 255],
       fontStyle: "bold",
-      fontSize: 8.5,
+      fontSize: 8,
       halign: "center",
       cellPadding: 2.5,
     },
     bodyStyles: {
-      fontSize: 8,
+      fontSize: 7.8,
       textColor: [30, 41, 59],
       cellPadding: 2.2,
       lineColor: [226, 232, 240],
@@ -413,26 +508,28 @@ export const exportInventoryToPdf = ({
     },
     columnStyles: isAdmin
       ? {
-          0: { halign: "center", cellWidth: 12 },
-          1: { halign: "center", cellWidth: 34 },
-          2: { halign: "center", cellWidth: 48 },
-          3: { halign: "center", cellWidth: 24 },
-          4: { halign: "center", cellWidth: 34, textColor: [22, 163, 74], fontStyle: "bold" },
-          5: { halign: "center", cellWidth: 30, fontStyle: "bold" },
+          0: { halign: "center", cellWidth: 10 },
+          1: { halign: "center", cellWidth: 26 },
+          2: { halign: "center", cellWidth: 30 },
+          3: { halign: "left", cellWidth: 48 },
+          4: { halign: "center", cellWidth: 14 },
+          5: { halign: "right", cellWidth: 32, textColor: [22, 163, 74], fontStyle: "bold" },
+          6: { halign: "center", cellWidth: 22, fontStyle: "bold" },
         }
       : {
-          0: { halign: "center", cellWidth: 12 },
-          1: { halign: "left", cellWidth: 84 },
-          2: { halign: "center", cellWidth: 28 },
+          0: { halign: "center", cellWidth: 10 },
+          1: { halign: "center", cellWidth: 28 },
+          2: { halign: "left", cellWidth: 54 },
           3: { halign: "center", cellWidth: 28 },
-          4: { halign: "center", cellWidth: 30, fontStyle: "bold" },
+          4: { halign: "center", cellWidth: 20, textColor: [22, 163, 74], fontStyle: "bold" },
+          5: { halign: "center", cellWidth: 20, textColor: [220, 38, 38], fontStyle: "bold" },
+          6: { halign: "center", cellWidth: 22, fontStyle: "bold" },
         },
     foot: footContent,
     margin: { left: 14, right: 14 },
     showFoot: "lastPage",
   });
 
-  // 6. Tanda Tangan
   let finalY = doc.lastAutoTable.finalY + 16;
   if (finalY + 36 > 285) {
     doc.addPage();
@@ -457,4 +554,5 @@ export const exportInventoryToPdf = ({
   doc.text("Pemilik Apotek Mediva", signX + 25, finalY + 29, { align: "center" });
 
   doc.save(fileName);
+  return true;
 };
