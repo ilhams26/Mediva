@@ -4,9 +4,11 @@ import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { Button } from '../components/Button';
+import { MedicinePhotoField } from '../components/MedicinePhotoField';
 import { getKategoris } from '../services/kategoriService';
 import { createObat } from '../services/medicineService';
 import { extractApiError } from '../utils/errorHelper';
+import { validateImageFile } from '../utils/urlHelper';
 
 const MAX_HARGA = 99999999;
 const MAX_STOK_MINIMUM = 1000000;
@@ -18,7 +20,6 @@ const EMPTY_FORM = {
   jenis: 'biasa',
   stok_minimum: '0',
   deskripsi: '',
-  foto: '',
 };
 
 const formatRupiah = (value) =>
@@ -34,6 +35,7 @@ export default function TambahObat() {
   const navigate = useNavigate();
 
   const [form, setForm] = useState(EMPTY_FORM);
+  const [fotoFile, setFotoFile] = useState(null);
   const [kategoris, setKategoris] = useState([]);
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -93,6 +95,13 @@ export default function TambahObat() {
       errors.stok_minimum = 'Stok minimum maksimal 1.000.000.';
     }
 
+    if (fotoFile) {
+      const fileError = validateImageFile(fotoFile);
+      if (fileError) {
+        errors.foto = fileError;
+      }
+    }
+
     return errors;
   };
 
@@ -116,7 +125,7 @@ export default function TambahObat() {
         harga: Number(form.harga),
         jenis: form.jenis,
         stok_minimum: Number(form.stok_minimum || 0),
-        foto: form.foto || null,
+        foto: fotoFile || undefined,
         is_active: true,
       });
       toast.success(`Obat ${form.nama.trim()} berhasil ditambahkan.`);
@@ -236,6 +245,14 @@ export default function TambahObat() {
               <p className="mt-1 text-xs text-gray-500">Bilangan bulat 0 s/d 1.000.000</p>
             )}
           </div>
+
+          <MedicinePhotoField
+            file={fotoFile}
+            onChange={setFotoFile}
+            error={fieldErrors.foto}
+            onError={(msg) => setFieldErrors((prev) => ({ ...prev, foto: msg }))}
+            isEdit={false}
+          />
 
           <div className="md:col-span-2">
             <label className="mb-1 block text-xs font-medium text-gray-600">Deskripsi</label>

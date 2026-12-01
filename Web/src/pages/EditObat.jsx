@@ -5,9 +5,11 @@ import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { Button } from '../components/Button';
 import { FormSkeleton } from '../components/Skeleton';
+import { MedicinePhotoField } from '../components/MedicinePhotoField';
 import { getKategoris } from '../services/kategoriService';
 import { getObatById, updateObat } from '../services/medicineService';
 import { extractApiError } from '../utils/errorHelper';
+import { validateImageFile } from '../utils/urlHelper';
 
 const MAX_HARGA = 99999999;
 const MAX_STOK_MINIMUM = 1000000;
@@ -32,9 +34,10 @@ export default function EditObat() {
     jenis: 'biasa',
     stok_minimum: '0',
     deskripsi: '',
-    foto: '',
     is_active: true,
   });
+  const [existingFoto, setExistingFoto] = useState('');
+  const [fotoFile, setFotoFile] = useState(null);
   const [kategoris, setKategoris] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -45,6 +48,7 @@ export default function EditObat() {
       try {
         const [obat, kategoriList] = await Promise.all([getObatById(id), getKategoris()]);
         setKategoris(kategoriList);
+        setExistingFoto(obat?.foto ?? '');
         setForm({
           nama: obat?.nama ?? '',
           kategori_id: obat?.kategori?.id ? String(obat.kategori.id) : '',
@@ -52,7 +56,6 @@ export default function EditObat() {
           jenis: obat?.jenis ?? 'biasa',
           stok_minimum: toCleanIntegerString(obat?.stok_minimum, '0'),
           deskripsi: obat?.deskripsi ?? '',
-          foto: obat?.foto ?? '',
           is_active: obat?.is_active ?? true,
         });
       } catch (err) {
@@ -108,6 +111,13 @@ export default function EditObat() {
       errors.stok_minimum = 'Stok minimum maksimal 1.000.000.';
     }
 
+    if (fotoFile) {
+      const fileError = validateImageFile(fotoFile);
+      if (fileError) {
+        errors.foto = fileError;
+      }
+    }
+
     return errors;
   };
 
@@ -124,16 +134,20 @@ export default function EditObat() {
     setFieldErrors({});
     setSaving(true);
     try {
-      await updateObat(id, {
+      const payload = {
         nama: form.nama.trim(),
         kategori_id: form.kategori_id ? Number(form.kategori_id) : undefined,
         harga: Number(form.harga),
         jenis: form.jenis,
         stok_minimum: Number(form.stok_minimum || 0),
         deskripsi: form.deskripsi || null,
-        foto: form.foto || null,
         is_active: form.is_active,
-      });
+      };
+      if (fotoFile) {
+        payload.foto = fotoFile;
+      }
+
+      await updateObat(id, payload);
       toast.success(`Obat ${form.nama.trim()} berhasil diperbarui.`);
       navigate('/obat');
     } catch (err) {
@@ -259,6 +273,15 @@ export default function EditObat() {
                 Aktifkan obat
               </label>
             </div>
+
+            <MedicinePhotoField
+              file={fotoFile}
+              existingUrl={existingFoto}
+              onChange={setFotoFile}
+              error={fieldErrors.foto}
+              onError={(msg) => setFieldErrors((prev) => ({ ...prev, foto: msg }))}
+              isEdit={true}
+            />
 
             <div className="md:col-span-2">
               <label className="mb-1 block text-xs font-medium text-gray-600">Deskripsi</label>
