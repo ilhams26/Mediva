@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { Bars3Icon, XMarkIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 import { Link, useLocation } from 'react-router-dom';
 import { Sidebar } from '../components/Sidebar';
@@ -99,7 +99,9 @@ export function AppShell({ children }) {
       />
 
       <main className="min-w-0 p-6 sm:p-8 lg:pl-[280px] lg:pt-8">
-        {children}
+        <div key={location.pathname} className="mediva-fade-up">
+          {children}
+        </div>
       </main>
     </div>
   );

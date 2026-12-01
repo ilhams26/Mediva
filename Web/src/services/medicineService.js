@@ -28,6 +28,11 @@ export const getObats = async (params = {}) => {
         stok: Number(item.stok ?? item.stok_total ?? item.stock ?? 0),
         is_active: item.is_active ?? true,
         stok_total: Number(item.stok_total ?? item.stok ?? 0),
+        expiring_soon_stock: Number(item.expiring_soon_stock ?? 0),
+        expired_stock: Number(item.expired_stock ?? 0),
+        nearest_expired_date: item.nearest_expired_date ?? null,
+        has_expiring_soon: Boolean(item.has_expiring_soon ?? Number(item.expiring_soon_stock ?? 0) > 0),
+        has_expired_stock: Boolean(item.has_expired_stock ?? Number(item.expired_stock ?? 0) > 0),
     }));
 
     return {

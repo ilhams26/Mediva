@@ -12,6 +12,14 @@ class OrderResource extends JsonResource
         return [
             'id' => $this->id,
             'order_code' => $this->order_code,
+            'order_source' => $this->order_source ?? 'mobile',
+            'created_by' => $this->created_by,
+            'created_by_user' => $this->createdBy
+                ? [
+                    'id' => $this->createdBy->id,
+                    'username' => $this->createdBy->username,
+                ]
+                : null,
             'user' => $this->user
                 ? [
                     'id' => $this->user->id,
@@ -23,9 +31,9 @@ class OrderResource extends JsonResource
                 return [
                     'id' => $item->id,
                     'obat' => [
-                        'id' => $item->obat->id,
-                        'nama' => $item->obat->nama,
-                        'jenis' => $item->obat->jenis,
+                        'id' => $item->obat?->id,
+                        'nama' => $item->obat?->nama ?? 'Obat',
+                        'jenis' => $item->obat?->jenis ?? 'biasa',
                     ],
                     'qty' => $item->qty,
                     'harga' => $item->harga,
@@ -37,6 +45,14 @@ class OrderResource extends JsonResource
             'status' => $this->status,
             'payment_status' => $this->payment_status,
             'resep' => $this->resep?->id,
+            'resep_detail' => $this->resep
+                ? [
+                    'id' => $this->resep->id,
+                    'status' => $this->resep->status,
+                    'foto_resep' => $this->resep->foto_resep,
+                    'validated_at' => $this->resep->validated_at?->toIso8601String(),
+                ]
+                : null,
             'snap_token' => $this->snap_token,
             'midtrans_transaction_id' => $this->midtrans_transaction_id,
             'paid_at' => $this->paid_at?->toIso8601String(),

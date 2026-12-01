@@ -10,25 +10,29 @@ class ResepResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'user' => [
+            'user' => $this->user ? [
                 'id' => $this->user->id,
-                'nama' => $this->user->nama,
-                'email' => $this->user->email,
-            ],
+                'username' => $this->user->username,
+                'no_hp' => $this->user->no_hp,
+                'nama' => $this->user->username,
+            ] : null,
             'order' => $this->order ? [
                 'id' => $this->order->id,
                 'order_code' => $this->order->order_code,
-                'total' => $this->order->total,
+                'total_harga' => (float) ($this->order->total_harga ?? 0),
+                'status' => $this->order->status,
+                'payment_status' => $this->order->payment_status,
             ] : null,
             'foto_resep' => $this->foto_resep,
             'status' => $this->status,
             'validator' => $this->validator ? [
                 'id' => $this->validator->id,
-                'nama' => $this->validator->nama,
+                'username' => $this->validator->username,
+                'nama' => $this->validator->username,
             ] : null,
             'validated_at' => $this->validated_at ? $this->validated_at->format('Y-m-d H:i:s') : null,
-            'created_at' => $this->created_at->format('Y-m-d H:i:s'),
-            'updated_at' => $this->updated_at->format('Y-m-d H:i:s'),
+            'created_at' => $this->created_at ? $this->created_at->format('Y-m-d H:i:s') : null,
+            'updated_at' => $this->updated_at ? $this->updated_at->format('Y-m-d H:i:s') : null,
         ];
     }
 }

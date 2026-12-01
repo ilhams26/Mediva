@@ -6,16 +6,16 @@ use App\Models\Batch;
 use App\Models\Obat;
 use App\Models\PergerakanStok;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 /**
- * StockService — domain stock & batch (Fase 4).
+ * StockService — Domain manajemen stok & batch (Staf only).
  *
- * - getBatches: daftar batch (dengan filter obat & search).
- * - createBatch: membuat batch baru (jumlah_awal → jumlah_sisa).
- * - adjustBatch: adjust jumlah_sisa (qty adjustment) dengan validasi >= 0.
- * - lowStockCheck: daftar obat yang stoknya <= stok_minimum (low stock alert).
- *
- * Catatan: alokasi FEFO saat confirm pembayaran kini ada di StockReservationService.
+ * - getBatches: daftar batch dengan filter obat & search, urut FEFO
+ * - createBatch: buat batch baru dan catat pergerakan stok 'masuk'
+ * - adjustBatch: sesuaikan jumlah_sisa dan catat pergerakan stok 'penyesuaian'
+ * - lowStockAlerts: daftar obat aktif dengan stok non-expired <= stok_minimum
+ * - getMovements: riwayat pergerakan stok beserta relasi obat & batch
  */
 class StockService
 {
@@ -27,42 +27,90 @@ class StockService
             $query->where('obat_id', $obatId);
         }
 
-        if (!empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('batch_number', 'like', '%' . $search . '%')
-                    ->orWhereHas('obat', fn ($obat) => $obat->where('nama', 'like', '%' . $search . '%'));
+        $keyword = trim((string) ($search ?? ''));
+        if ($keyword !== '') {
+            $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+            $pattern = '%' . $escaped . '%';
+
+            $query->where(function ($q) use ($operator, $pattern) {
+                $q->where('batch_number', $operator, $pattern)
+                    ->orWhereHas('obat', fn ($obat) => $obat->where('nama', $operator, $pattern));
             });
         }
 
         return $query->orderBy('expired_date', 'asc')->paginate($perPage);
     }
 
-    public function createBatch(array $data): Batch
+    /**
+     * Buat batch baru sekaligus mencatat pergerakan stok masuk.
+     */
+    public function createBatch(array $data, ?int $createdBy = null): Batch
     {
-        return Batch::create([
-            'obat_id' => $data['obat_id'],
-            'batch_number' => $data['batch_number'],
-            'expired_date' => $data['expired_date'],
-            'jumlah_awal' => $data['jumlah_awal'],
-            'jumlah_sisa' => $data['jumlah_awal'],
-        ]);
+        return DB::transaction(function () use ($data, $createdBy): Batch {
+            $batch = Batch::create([
+                'obat_id' => $data['obat_id'],
+                'batch_number' => $data['batch_number'],
+                'expired_date' => $data['expired_date'],
+                'jumlah_awal' => $data['jumlah_awal'],
+                'jumlah_sisa' => $data['jumlah_awal'],
+            ]);
+
+            PergerakanStok::create([
+                'obat_id' => $batch->obat_id,
+                'batch_id' => $batch->id,
+                'tipe' => 'masuk',
+                'jumlah' => $batch->jumlah_awal,
+                'sumber' => 'batch_baru',
+                'referensi_id' => $batch->id,
+                'keterangan' => "Penambahan batch baru {$batch->batch_number}",
+                'created_by' => $createdBy,
+            ]);
+
+            return $batch->load('obat');
+        });
     }
 
-    public function adjustBatch(int $id, int $jumlahSisa): ?Batch
+    /**
+     * Sesuaikan jumlah_sisa batch dan catat pergerakan stok penyesuaian beserta alasan.
+     */
+    public function adjustBatch(int $id, int $jumlahSisa, ?int $createdBy = null, ?string $alasan = null): ?Batch
     {
-        $batch = Batch::find($id);
-
-        if (!$batch) {
-            return null;
-        }
-
         if ($jumlahSisa < 0) {
             throw new \InvalidArgumentException('Jumlah stok tidak boleh negatif.');
         }
 
-        $batch->update(['jumlah_sisa' => $jumlahSisa]);
+        return DB::transaction(function () use ($id, $jumlahSisa, $createdBy, $alasan): ?Batch {
+            $batch = Batch::where('id', $id)->lockForUpdate()->first();
 
-        return $batch->fresh();
+            if (!$batch) {
+                return null;
+            }
+
+            $oldSisa = (int) $batch->jumlah_sisa;
+            $diff = $jumlahSisa - $oldSisa;
+
+            $batch->update(['jumlah_sisa' => $jumlahSisa]);
+
+            if ($diff !== 0) {
+                $cleanAlasan = trim((string) ($alasan ?? ''));
+                $baseNote = "Penyesuaian batch {$batch->batch_number}: {$oldSisa} -> {$jumlahSisa}";
+                $keterangan = $cleanAlasan !== '' ? "{$baseNote} ({$cleanAlasan})" : $baseNote;
+
+                PergerakanStok::create([
+                    'obat_id' => $batch->obat_id,
+                    'batch_id' => $batch->id,
+                    'tipe' => 'penyesuaian',
+                    'jumlah' => abs($diff),
+                    'sumber' => 'penyesuaian_manual',
+                    'referensi_id' => $batch->id,
+                    'keterangan' => $keterangan,
+                    'created_by' => $createdBy,
+                ]);
+            }
+
+            return $batch->fresh('obat');
+        });
     }
 
     public function getBatchById(int $id): ?Batch
@@ -71,30 +119,93 @@ class StockService
     }
 
     /**
-     * Low stock alert: obat yang stok tersedia (jumlah_sisa non-expired) <= stok_minimum.
+     * Low stock alert: obat aktif yang stok non-expired <= stok_minimum.
      *
      * @return \Illuminate\Support\Collection<int, \App\Models\Obat>
      */
     public function lowStockAlerts(): \Illuminate\Support\Collection
     {
+        $today = now()->toDateString();
+
         return Obat::where('is_active', true)
+            ->select('obats.*')
+            ->selectSub(
+                Batch::selectRaw('COALESCE(SUM(jumlah_sisa), 0)')
+                    ->whereColumn('batches.obat_id', 'obats.id')
+                    ->where('batches.expired_date', '>=', $today),
+                'stok_total_calc'
+            )
+            ->selectSub(
+                Batch::select('batch_number')
+                    ->whereColumn('batches.obat_id', 'obats.id')
+                    ->where('batches.expired_date', '>=', $today)
+                    ->orderByDesc('jumlah_sisa')
+                    ->orderBy('expired_date', 'asc')
+                    ->limit(1),
+                'active_batch_number'
+            )
             ->whereRaw('COALESCE((SELECT SUM(b.jumlah_sisa) FROM batches b WHERE b.obat_id = obats.id AND b.expired_date >= CURRENT_DATE), 0) <= obats.stok_minimum')
             ->with('kategori')
+            ->orderBy('nama')
             ->get();
     }
 
     /**
-     * Riwayat pergerakan stok (pergerakan_stok).
+     * Batch aktif (jumlah_sisa > 0) yang mendekati kedaluwarsa dalam kurang dari $days hari (default < 30 hari).
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\Batch>
      */
+<<<<<<< HEAD
     public function getMovements(?int $obatId, ?string $tipe, ?string $startDate = null, ?string $endDate = null, int $perPage = 100)
     {
         $query = PergerakanStok::query()->with(['obat', 'createdBy', 'batch']);
+=======
+    public function expiringSoonBatches(int $days = 30): \Illuminate\Support\Collection
+    {
+        $today = now()->toDateString();
+        $threshold = now()->addDays($days)->toDateString();
+
+        return Batch::query()
+            ->with('obat')
+            ->where('jumlah_sisa', '>', 0)
+            ->where('expired_date', '>=', $today)
+            ->where('expired_date', '<', $threshold)
+            ->whereHas('obat', fn ($q) => $q->where('is_active', true))
+            ->orderBy('expired_date', 'asc')
+            ->get();
+    }
+
+    /**
+     * Batch dengan sisa stok > 0 yang sudah melewati tanggal kedaluwarsa.
+     *
+     * @return \Illuminate\Support\Collection<int, \App\Models\Batch>
+     */
+    public function expiredBatches(): \Illuminate\Support\Collection
+    {
+        $today = now()->toDateString();
+
+        return Batch::query()
+            ->with('obat')
+            ->where('jumlah_sisa', '>', 0)
+            ->where('expired_date', '<', $today)
+            ->whereHas('obat', fn ($q) => $q->where('is_active', true))
+            ->orderBy('expired_date', 'asc')
+            ->get();
+    }
+
+    /**
+     * Riwayat pergerakan stok beserta informasi obat & batch.
+     */
+    public function getMovements(?int $obatId, ?string $tipe, int $perPage = 15): LengthAwarePaginator
+    {
+        $query = PergerakanStok::query()->with(['obat', 'batch']);
+>>>>>>> 9c29be625919fa744ddc5899beb6ca668189ecfe
 
         if (!is_null($obatId)) {
             $query->where('obat_id', $obatId);
         }
 
-        if (!is_null($tipe)) {
+        if (!is_null($tipe) && $tipe !== '') {
             $query->where('tipe', $tipe);
         }
 

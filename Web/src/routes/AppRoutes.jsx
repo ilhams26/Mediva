@@ -11,6 +11,7 @@ import KelolaKategori from "../pages/KelolaKategori";
 import DataObat from "../pages/DataObat";
 import KelolaPengguna from "../pages/KelolaPengguna";
 import Kasir from "../pages/Kasir";
+import Pesanan from "../pages/Pesanan";
 import KelolaStok from "../pages/KelolaStok";
 import TambahBatch from "../pages/TambahBatch";
 import AdjustStok from "../pages/AdjustStok";
@@ -103,7 +104,7 @@ export default function AppRoutes() {
         path="/stok"
         element={
           isAuthenticated ? (
-            <ProtectedRoute allowedRoles={["staf", "admin"]}>
+            <ProtectedRoute allowedRoles={["staf"]}>
               <AppShell>
                 <KelolaStok />
               </AppShell>
@@ -118,7 +119,7 @@ export default function AppRoutes() {
         path="/stok/tambah"
         element={
           isAuthenticated ? (
-            <ProtectedRoute allowedRoles={["staf", "admin"]}>
+            <ProtectedRoute allowedRoles={["staf"]}>
               <AppShell>
                 <TambahBatch />
               </AppShell>
@@ -133,7 +134,7 @@ export default function AppRoutes() {
         path="/stok/adjust/:id"
         element={
           isAuthenticated ? (
-            <ProtectedRoute allowedRoles={["staf", "admin"]}>
+            <ProtectedRoute allowedRoles={["staf"]}>
               <AppShell>
                 <AdjustStok />
               </AppShell>
@@ -148,7 +149,7 @@ export default function AppRoutes() {
         path="/stok/riwayat"
         element={
           isAuthenticated ? (
-            <ProtectedRoute allowedRoles={["staf", "admin"]}>
+            <ProtectedRoute allowedRoles={["staf"]}>
               <AppShell>
                 <RiwayatStok />
               </AppShell>
@@ -217,6 +218,21 @@ export default function AppRoutes() {
       />
 
       <Route
+        path="/pesanan"
+        element={
+          isAuthenticated ? (
+            <ProtectedRoute allowedRoles={["staf"]}>
+              <AppShell>
+                <Pesanan />
+              </AppShell>
+            </ProtectedRoute>
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+
+      <Route
         path="/cart"
         element={
           <Navigate to="/kasir" replace />}
@@ -232,7 +248,7 @@ export default function AppRoutes() {
         element={
           <div className="flex min-h-screen items-center justify-center bg-mediva-page p-5">
             <div className="text-center">
-              <h1 className="text-5xl font-bold text-mediva-primaary">403</h1>
+              <h1 className="text-5xl font-bold text-mediva-primary">403</h1>
               <p className="mt-3 text-mediva-muted">
                 Kamu tidak memiliki akses ke halaman ini.
               </p>

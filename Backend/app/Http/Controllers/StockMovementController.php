@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\OrderItem;
-use App\Models\PergerakanStok;
 use App\Services\StockService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -18,7 +16,7 @@ class StockMovementController extends Controller
     }
 
     /**
-     * GET /api/stock/movements — Riwayat pergerakan stok (history).
+     * GET /api/stock/movements — Riwayat pergerakan stok (staf only).
      */
     public function index(Request $request): JsonResponse
     {
@@ -29,11 +27,9 @@ class StockMovementController extends Controller
         $perPage = $request->query('per_page') ? (int) $request->query('per_page') : 100;
 
         $movements = $this->stockService->getMovements(
-            $obatId,
-            $tipe,
-            $startDate,
-            $endDate,
-            $perPage
+            $request->query('obat_id') ? (int) $request->query('obat_id') : null,
+            $request->query('tipe') ? (string) $request->query('tipe') : null,
+            $request->query('per_page') ? (int) $request->query('per_page') : 15
         );
 
         $mappedData = $movements->map(function ($m) {
@@ -44,9 +40,9 @@ class StockMovementController extends Controller
             return [
                 'id' => $m->id,
                 'obat_id' => $m->obat_id,
-                'nama_obat' => $m->obat?->nama ?? ('Obat #' . $m->obat_id),
+                'obat_nama' => $m->obat?->nama,
                 'batch_id' => $m->batch_id,
-                'batch_number' => $m->batch?->batch_number ?? '-',
+                'batch_number' => $m->batch?->batch_number,
                 'tipe' => $m->tipe,
                 'jumlah' => (int) $m->jumlah,
                 'pemasukan' => $pemasukan,
