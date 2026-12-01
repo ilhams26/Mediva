@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Services\SecureImageUploadService;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class ResepResource extends JsonResource
@@ -23,7 +24,7 @@ class ResepResource extends JsonResource
                 'status' => $this->order->status,
                 'payment_status' => $this->order->payment_status,
             ] : null,
-            'foto_resep' => $this->foto_resep,
+            'foto_resep' => SecureImageUploadService::toPublicUrl($this->foto_resep, $request),
             'status' => $this->status,
             'validator' => $this->validator ? [
                 'id' => $this->validator->id,

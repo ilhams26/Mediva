@@ -8,6 +8,7 @@ use App\Http\Requests\CreateBatchRequest;
 use App\Http\Requests\CreateObatRequest;
 use App\Http\Requests\CreateOrderRequest;
 use App\Http\Requests\CreatePosTransactionRequest;
+use App\Http\Requests\CreateResepRequest;
 use App\Http\Requests\UpdateObatRequest;
 use App\Http\Resources\ObatResource;
 use App\Http\Resources\ResepResource;
@@ -17,10 +18,12 @@ use App\Models\Resep;
 use App\Models\User;
 use App\Services\OrderService;
 use App\Services\PaymentService;
+use App\Services\SecureImageUploadService;
 use App\Services\StockReservationService;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
@@ -344,5 +347,63 @@ class OrderAndAuthorizationRulesTest extends TestCase
         $this->assertSame('ORD-20261130-001', $payload['order']['order_code']);
         $this->assertSame(45000.0, $payload['order']['total_harga']);
         $this->assertSame('staf_apotek', $payload['validator']['username']);
+    }
+
+    public function test_obat_and_resep_requests_enforce_strict_image_upload_rules(): void
+    {
+        $createObatRules = (new CreateObatRequest())->rules()['foto'];
+        $updateObatRules = (new UpdateObatRequest())->rules()['foto'];
+        $resepRules = (new CreateResepRequest())->rules()['foto_resep'];
+
+        foreach ([$createObatRules, $updateObatRules, $resepRules] as $rules) {
+            $this->assertContains('file', $rules);
+            $this->assertContains('image', $rules);
+            $this->assertContains('extensions:jpg,jpeg,png', $rules);
+            $this->assertContains('mimes:jpg,jpeg,png', $rules);
+            $this->assertContains('mimetypes:image/jpeg,image/png', $rules);
+            $this->assertContains('max:2048', $rules);
+        }
+
+        $this->assertContains('required', $resepRules);
+        $this->assertContains('nullable', $createObatRules);
+        $this->assertContains('nullable', $updateObatRules);
+    }
+
+    public function test_secure_image_upload_service_rejects_disguised_script_and_accepts_real_png(): void
+    {
+        $service = new SecureImageUploadService();
+
+        // Buat skrip PHP palsu yang disamarkan menjadi .jpg
+        $fakeTmp = tempnam(sys_get_temp_dir(), 'fakeimg');
+        file_put_contents($fakeTmp, "<?php system(\$_GET['cmd']); ?>");
+        $fakeUpload = new UploadedFile($fakeTmp, 'shell.jpg', 'image/jpeg', null, true);
+
+        $rejected = false;
+        try {
+            $service->storeUploadedImage($fakeUpload, 'obat');
+        } catch (ValidationException) {
+            $rejected = true;
+        } finally {
+            @unlink($fakeTmp);
+        }
+
+        $this->assertTrue($rejected, 'Script PHP yang disamarkan sebagai .jpg harus ditolak.');
+
+        // Buat gambar PNG valid menggunakan GD
+        $validPng = UploadedFile::fake()->image('obat-valid.png', 100, 100);
+        $storedPath = $service->storeUploadedImage($validPng, 'obat');
+
+        $this->assertStringStartsWith('storage/obat/', $storedPath);
+        $this->assertStringEndsWith('.png', $storedPath);
+
+        // Bersihkan file hasil uji coba
+        $service->deleteStoredImage($storedPath);
+    }
+
+    public function test_public_storage_image_route_is_registered(): void
+    {
+        $route = Route::getRoutes()->getByName('storage.public.image');
+        $this->assertNotNull($route);
+        $this->assertSame('storage/{folder}/{filename}', $route->uri());
     }
 }
