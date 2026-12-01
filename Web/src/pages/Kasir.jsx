@@ -365,7 +365,7 @@ export default function Kasir() {
               </div>
             ) : (
               cart.map((item) => (
-                <CartItem
+                <div
                   key={item.obat_id}
                   className="border-b border-mediva-border-soft pb-3"
                 >

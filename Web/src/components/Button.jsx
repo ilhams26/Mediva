@@ -31,7 +31,9 @@ export function Button({
           aria-hidden="true"
         />
       )}
-      <span>{loading ? 'Memproses...' : children}</span>
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        {loading ? 'Memproses...' : children}
+      </span>
     </button>
   );
 }

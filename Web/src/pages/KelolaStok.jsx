@@ -11,7 +11,6 @@ import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
 import { SearchInput } from '../components/SearchInput';
 import { Button } from '../components/Button';
-import { StatusBadge } from '../components/StatusBadge';
 import { TableSkeletonRows } from '../components/Skeleton';
 import { getBatches, adjustBatch } from '../services/batchService';
 import { extractApiError } from '../utils/errorHelper';
@@ -243,7 +242,7 @@ export default function KelolaStok() {
           className="w-full sm:w-80 lg:w-1/3"
         />
         <Button onClick={() => navigate('/stok/tambah')}>
-          <PlusIcon className="h-4 w-4" aria-hidden="true" />
+          <PlusIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Tambah Stok</span>
         </Button>
       </div>
@@ -298,11 +297,11 @@ export default function KelolaStok() {
                         {group.batches.map((batch) => (
                           <div
                             key={batch.id}
-                            className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200/80 px-3.5 py-2.5 transition-all duration-150 hover:border-mediva-border ${getBatchSubRowTone(
+                            className={`flex items-center justify-between gap-3 rounded-lg border border-slate-200/80 px-3.5 py-2.5 transition-all duration-150 hover:border-mediva-border ${getBatchSubRowTone(
                               batch.status
                             )}`}
                           >
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                               <ArchiveBoxIcon
                                 className="h-4 w-4 shrink-0 text-slate-500"
                                 aria-hidden="true"
@@ -317,15 +316,14 @@ export default function KelolaStok() {
                               <span className="font-semibold text-mediva-primary">
                                 (Sisa: {Number(batch.jumlah_sisa ?? 0).toLocaleString('id-ID')})
                               </span>
-                              <StatusBadge status={batch.status} />
                             </div>
 
                             <button
                               type="button"
                               onClick={() => openAdjustModal(batch)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF9800] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all duration-150 hover:-translate-y-[1px] hover:bg-amber-600 active:scale-[0.98]"
+                              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#FF9800] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all duration-150 hover:-translate-y-[1px] hover:bg-amber-600 active:scale-[0.98]"
                             >
-                              <Cog6ToothIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                              <Cog6ToothIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                               <span>Sesuaikan</span>
                             </button>
                           </div>
