@@ -4,6 +4,7 @@ import { TrashIcon } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
+import { ModalPortal } from '../components/ModalPortal';
 import { SearchInput } from '../components/SearchInput';
 import { Button } from '../components/Button';
 import { DataTable } from '../components/DataTable';
@@ -153,7 +154,7 @@ export function KelolaObat() {
       )}
 
       {deletingObat && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]" role="dialog" aria-modal="true">
+        <ModalPortal destructive={true} onBackdropClick={() => !deleting && setDeletingObat(null)}>
           <div className="mediva-modal-in w-full max-w-sm rounded-xl bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
@@ -185,7 +186,7 @@ export function KelolaObat() {
               </button>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );
