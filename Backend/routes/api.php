@@ -146,6 +146,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Stock movement history — STAF ONLY
     Route::middleware('role:staf')->prefix('stock')->group(function () {
         Route::get('/movements', [StockMovementController::class, 'index'])->name('stock.movements');
+        Route::get('/sales-report', [StockMovementController::class, 'salesReport'])->name('stock.sales-report');
     });
 
     // POS Kasir — STAF ONLY
