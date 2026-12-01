@@ -253,6 +253,11 @@ class OrderService
         return $prefix . str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
     }
 
+<<<<<<< HEAD
+    public function getAllOrders($userId = null, $status = null, int $perPage = 15, ?string $startDate = null, ?string $endDate = null)
+    {
+        $query = Order::with(['user', 'items.obat', 'reservation']);
+=======
     /**
      * Daftar order dengan filter opsional user_id, status, order_source (mobile|pos), dan search.
      */
@@ -264,6 +269,7 @@ class OrderService
         ?string $search = null
     ) {
         $query = Order::with(['user', 'createdBy', 'items.obat', 'resep', 'reservation']);
+>>>>>>> 9c29be625919fa744ddc5899beb6ca668189ecfe
 
         if ($userId) {
             $query->where('user_id', $userId);
@@ -271,8 +277,16 @@ class OrderService
         if ($status) {
             $query->where('status', $status);
         }
+<<<<<<< HEAD
+        if (!empty($startDate)) {
+            $query->whereDate('created_at', '>=', $startDate);
+        }
+        if (!empty($endDate)) {
+            $query->whereDate('created_at', '<=', $endDate);
+=======
         if ($orderSource && in_array($orderSource, ['mobile', 'pos'], true)) {
             $query->where('order_source', $orderSource);
+>>>>>>> 9c29be625919fa744ddc5899beb6ca668189ecfe
         }
 
         $keyword = trim((string) ($search ?? ''));

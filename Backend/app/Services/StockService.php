@@ -203,6 +203,14 @@ class StockService
             $query->where('tipe', $tipe);
         }
 
+        if (!empty($startDate)) {
+            $query->whereDate('created_at', '>=', $startDate);
+        }
+
+        if (!empty($endDate)) {
+            $query->whereDate('created_at', '<=', $endDate);
+        }
+
         return $query->orderBy('created_at', 'desc')->paginate($perPage);
     }
 }
