@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Services\SecureImageUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -35,7 +36,7 @@ class ObatResource extends JsonResource
             'harga' => $this->harga,
             'jenis' => $this->jenis,
             'stok_minimum' => $this->stok_minimum,
-            'foto' => $this->foto,
+            'foto' => SecureImageUploadService::toPublicUrl($this->foto, $request),
             'is_active' => (bool) $this->is_active,
             'stok_total' => $stokTotal,
             'expiring_soon_stock' => $expiringSoonStock,

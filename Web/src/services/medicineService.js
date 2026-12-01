@@ -50,19 +50,77 @@ export const getObatById = async (id) => {
     return payload;
 };
 
+const buildObatFormData = (data, isUpdate = false) => {
+    const formData = new FormData();
+
+    if (isUpdate) {
+        formData.append("_method", "PUT");
+    }
+
+    const scalarFields = ["kategori_id", "nama", "deskripsi", "harga", "jenis", "stok_minimum"];
+    scalarFields.forEach((key) => {
+        if (data[key] !== undefined && data[key] !== null) {
+            formData.append(key, String(data[key]));
+        }
+    });
+
+    if (data.is_active !== undefined) {
+        formData.append("is_active", data.is_active ? "1" : "0");
+    }
+
+    if (typeof File !== "undefined" && data.foto instanceof File) {
+        formData.append("foto", data.foto);
+    }
+
+    return formData;
+};
+
+const stripUnusedFoto = (data) => {
+    const payload = { ...data };
+    if (!(typeof File !== "undefined" && payload.foto instanceof File)) {
+        delete payload.foto;
+    }
+    return payload;
+};
+
 /**
  * Buat obat: POST /api/obat
  */
 export const createObat = async (data) => {
-    const response = await api.post("/obat", data);
+    if (data instanceof FormData) {
+        const response = await api.post("/obat", data);
+        return response.data?.data ?? response.data;
+    }
+
+    if (typeof File !== "undefined" && data?.foto instanceof File) {
+        const response = await api.post("/obat", buildObatFormData(data, false));
+        return response.data?.data ?? response.data;
+    }
+
+    const response = await api.post("/obat", stripUnusedFoto(data));
     return response.data?.data ?? response.data;
 };
 
 /**
  * Update obat (termasuk is_active toggle): PUT /api/obat/{id}
+ * Jika ada upload gambar baru (File), gunakan POST + _method=PUT agar PHP memproses multipart/form-data.
+ * Jika tidak ada file foto baru, field foto tidak dikirim agar gambar lama tetap dipertahankan.
  */
 export const updateObat = async (id, data) => {
-    const response = await api.put(`/obat/${id}`, data);
+    if (data instanceof FormData) {
+        if (!data.has("_method")) {
+            data.append("_method", "PUT");
+        }
+        const response = await api.post(`/obat/${id}`, data);
+        return response.data?.data ?? response.data;
+    }
+
+    if (typeof File !== "undefined" && data?.foto instanceof File) {
+        const response = await api.post(`/obat/${id}`, buildObatFormData(data, true));
+        return response.data?.data ?? response.data;
+    }
+
+    const response = await api.put(`/obat/${id}`, stripUnusedFoto(data));
     return response.data?.data ?? response.data;
 };
 

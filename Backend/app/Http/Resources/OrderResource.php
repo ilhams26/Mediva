@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Services\SecureImageUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -49,7 +50,7 @@ class OrderResource extends JsonResource
                 ? [
                     'id' => $this->resep->id,
                     'status' => $this->resep->status,
-                    'foto_resep' => $this->resep->foto_resep,
+                    'foto_resep' => SecureImageUploadService::toPublicUrl($this->resep->foto_resep, $request),
                     'validated_at' => $this->resep->validated_at?->toIso8601String(),
                 ]
                 : null,

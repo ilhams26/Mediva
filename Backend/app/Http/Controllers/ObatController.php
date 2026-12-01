@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\PergerakanStok;
 use App\Models\Resep;
 use App\Services\ObatService;
+use App\Services\SecureImageUploadService;
 use App\Services\StockService;
 use App\Traits\ApiResponse;
 use Carbon\Carbon;
@@ -22,7 +23,8 @@ class ObatController extends Controller
 
     public function __construct(
         private ObatService $obatService,
-        private StockService $stockService
+        private StockService $stockService,
+        private SecureImageUploadService $imageUploadService
     ) {
     }
 
@@ -125,21 +127,37 @@ class ObatController extends Controller
      */
     public function store(CreateObatRequest $request): JsonResponse
     {
-        $obat = $this->obatService->createObat($request->validated());
+        $data = $request->validated();
+
+        if ($request->hasFile('foto')) {
+            $data['foto'] = $this->imageUploadService->storeUploadedImage($request->file('foto'), 'obat');
+        } else {
+            unset($data['foto']);
+        }
+
+        $obat = $this->obatService->createObat($data);
 
         return $this->created(new ObatResource($obat), 'Obat berhasil ditambahkan.');
     }
 
-    /**
-     * PUT /api/obat/{id} — Update obat (staf only).
-     */
     public function update(UpdateObatRequest $request, int $id): JsonResponse
     {
-        $obat = $this->obatService->updateObat($id, $request->validated());
-
-        if (!$obat) {
+        $existing = $this->obatService->getObatById($id);
+        if (!$existing) {
             return $this->notFound('Obat tidak ditemukan.');
         }
+
+        $data = $request->validated();
+
+        if ($request->hasFile('foto')) {
+            $newPath = $this->imageUploadService->storeUploadedImage($request->file('foto'), 'obat');
+            $this->imageUploadService->deleteStoredImage($existing->foto);
+            $data['foto'] = $newPath;
+        } else {
+            unset($data['foto']);
+        }
+
+        $obat = $this->obatService->updateObat($id, $data);
 
         return $this->success(new ObatResource($obat), 'Obat berhasil diperbarui.');
     }

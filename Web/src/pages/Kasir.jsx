@@ -16,6 +16,7 @@ import { PageHeader } from "../components/PageHeader";
 import { ModalPortal } from "../components/ModalPortal";
 import { ProductGridSkeleton } from "../components/Skeleton";
 import { extractApiError } from "../utils/errorHelper";
+import { resolveStorageUrl } from "../utils/urlHelper";
 import { getMedicines, createPosTransaction } from "../services/cashierService";
 import {
   getCart,
@@ -285,7 +286,7 @@ export default function Kasir() {
                     <div className="mb-3 flex items-start justify-between gap-2">
                       {medicine.foto ? (
                         <img
-                          src={medicine.foto}
+                          src={resolveStorageUrl(medicine.foto)}
                           alt={medicine.nama}
                           className="h-9 w-9 rounded-lg object-cover"
                         />

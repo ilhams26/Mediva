@@ -5,6 +5,7 @@ import { PageHeader } from '../components/PageHeader';
 import { SearchInput } from '../components/SearchInput';
 import { DataTable } from '../components/DataTable';
 import { StatusBadge } from '../components/StatusBadge';
+import { MedicineThumbnail } from '../components/MedicineThumbnail';
 import { getObats } from '../services/medicineService';
 
 const getStockStatus = (obat) => {
@@ -21,7 +22,16 @@ const getStockStatus = (obat) => {
 };
 
 const columns = [
-  { key: 'nama', label: 'Nama Obat', render: (value) => <span className="font-medium text-mediva-text">{value}</span> },
+  {
+    key: 'nama',
+    label: 'Nama Obat',
+    render: (value, row) => (
+      <div className="flex items-center gap-3">
+        <MedicineThumbnail src={row?.foto} alt={value} />
+        <span className="font-medium text-mediva-text">{value}</span>
+      </div>
+    ),
+  },
   { key: 'kategori', label: 'Kategori' },
   {
     key: 'harga',
