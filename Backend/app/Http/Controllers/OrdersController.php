@@ -32,9 +32,11 @@ class OrdersController extends Controller
         $status = $request->query('status') ? (string) $request->query('status') : null;
         $orderSource = $request->query('order_source') ? (string) $request->query('order_source') : null;
         $search = $request->query('search') ? (string) $request->query('search') : null;
+        $startDate = $request->query('start_date') ? (string) $request->query('start_date') : null;
+        $endDate = $request->query('end_date') ? (string) $request->query('end_date') : null;
         $perPage = max(1, min(100, (int) ($request->query('per_page') ?? 15)));
 
-        $orders = $this->orderService->getAllOrders($userId, $status, $perPage, $orderSource, $search);
+        $orders = $this->orderService->getAllOrders($userId, $status, $perPage, $orderSource, $search, $startDate, $endDate);
 
         return response()->json([
             'status' => 'success',
