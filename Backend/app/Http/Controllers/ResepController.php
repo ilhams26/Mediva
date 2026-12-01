@@ -6,16 +6,20 @@ use App\Http\Requests\CreateResepRequest;
 use App\Http\Requests\ValidateResepRequest;
 use App\Http\Resources\ResepResource;
 use App\Services\ResepService;
+use App\Services\SecureImageUploadService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class ResepController extends Controller
 {
     protected $resepService;
+    protected SecureImageUploadService $imageUploadService;
 
-    public function __construct(ResepService $resepService)
+    public function __construct(ResepService $resepService, SecureImageUploadService $imageUploadService)
     {
         $this->resepService = $resepService;
+        $this->imageUploadService = $imageUploadService;
     }
 
     public function index(Request $request)
@@ -63,12 +67,18 @@ class ResepController extends Controller
 
             $data = $request->validated();
             $data['user_id'] = $user->id;
+            $data['foto_resep'] = $this->imageUploadService->storeUploadedImage(
+                $request->file('foto_resep'),
+                'resep'
+            );
 
             $resep = $this->resepService->createResep($data);
 
             return (new ResepResource($resep))
                 ->response()
                 ->setStatusCode(201);
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return response()->json([
                 'status' => 'error',

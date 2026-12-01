@@ -12,7 +12,6 @@ import { StatCard } from '../components/StatCard';
 import { Panel } from '../components/Panel';
 import { EmptyState } from '../components/EmptyState';
 import { ChartDateFilter } from '../components/ChartDateFilter';
-import { DashboardNotifications } from '../components/DashboardNotifications';
 import { BarChartSkeleton, DonutChartSkeleton } from '../components/Skeleton';
 import { getDashboardStats } from '../services/dashboardService';
 import { extractApiError } from '../utils/errorHelper';
@@ -227,14 +226,6 @@ export function DashboardAdmin() {
           )}
         </Panel>
       </div>
-
-      <Panel title="Notifikasi">
-        <DashboardNotifications
-          notifications={stats.notifications}
-          loading={loading}
-          role="admin"
-        />
-      </Panel>
     </div>
   );
 }
