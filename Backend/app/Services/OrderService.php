@@ -29,8 +29,11 @@ use Illuminate\Validation\ValidationException;
  */
 class OrderService
 {
-    public function __construct(private StockReservationService $stockReservation)
-    {
+    public function __construct(
+        private StockReservationService $stockReservation,
+        private ?NotifikasiService $notifikasiService = null
+    ) {
+        $this->notifikasiService ??= app(NotifikasiService::class);
     }
 
     /**
@@ -326,6 +329,8 @@ class OrderService
         }
         $order->save();
 
+        $this->notifikasiService->notifyOrderStatusChanged($order);
+
         return $order->fresh(['user', 'createdBy', 'items.obat', 'resep', 'reservation']);
     }
 
@@ -359,7 +364,7 @@ class OrderService
      */
     public function cancelOrder(Order $order): Order
     {
-        return DB::transaction(function () use ($order): Order {
+        $cancelledOrder = DB::transaction(function () use ($order): Order {
             $locked = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
             if (!in_array($locked->status, ['diproses'], true)) {
@@ -375,5 +380,9 @@ class OrderService
 
             return $locked->fresh(['user', 'createdBy', 'items.obat', 'resep', 'reservation']);
         });
+
+        $this->notifikasiService->notifyOrderStatusChanged($cancelledOrder);
+
+        return $cancelledOrder;
     }
 }
