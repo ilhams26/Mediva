@@ -14,9 +14,9 @@ Kalau jawabannya tidak, kode itu belum selesai, meskipun sudah berjalan dengan b
 
 Ikuti struktur yang sudah ditetapkan di `PRD.md`:
 
-- **Backend (Laravel):** `app/Http/Controllers`, `app/Http/Requests`, `app/Http/Middleware`, `app/Models`, `app/Services`
-- **Frontend (React):** `src/components`, `src/pages`, `src/layouts`, `src/services`, `src/hooks`, `src/context`, `src/routes`, `src/utils`
-- **Mobile (Flutter):** `lib/models`, `lib/services`, `lib/screens`, `lib/widgets`, `lib/providers`, `lib/routes`, `lib/utils`
+- **Backend (Laravel):** `app/Http/Controllers`, `app/Http/Requests`, `app/Http/Resources`, `app/Http/Middleware`, `app/Models`, `app/Services`, `app/Traits`, `app/Console/Commands`
+- **Frontend (React):** `src/components`, `src/pages`, `src/layouts`, `src/services`, `src/hooks`, `src/context`, `src/routes`, `src/config`, `src/utils`
+- **Mobile (Flutter — repository terpisah):** `lib/models`, `lib/services`, `lib/screens`, `lib/widgets`, `lib/providers`, `lib/routes`, `lib/utils`
 
 File baru ditaruh di folder yang sesuai fungsinya — jangan taruh logic di folder yang salah hanya karena lebih cepat.
 
@@ -48,7 +48,7 @@ File baru ditaruh di folder yang sesuai fungsinya — jangan taruh logic di fold
 
 ## Database — PostgreSQL
 
-- Nama tabel: plural, `snake_case` (`medicines`, `order_items`)
+- Nama tabel: plural, `snake_case` (`obats`, `batches`, `orders`, `order_items`, `stock_reservations`, kecuali `pergerakan_stok` & `resep` sesuai migration aktual)
 - Nama kolom: `snake_case`
 - Foreign key didefinisikan eksplisit dengan constraint, bukan cuma konvensi penamaan
 - Index di kolom yang sering dipakai `WHERE`/`JOIN` (foreign key, kolom pencarian)
