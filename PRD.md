@@ -5,11 +5,11 @@
 | | |
 |---|---|
 | Project | Project 3 |
-| Versi | 2.0 (22 November 2026) |
-| Status | Active Development |
+| Versi | 2.1 (3 Desember 2026) |
+| Status | Active Development — Diselaraskan dengan Kode Aktual |
 | Jenis Proyek | Platform apotek hybrid (online & offline) berbasis web dan mobile |
 | Target Pengguna | Umum / publik |
-| Platform | Web (React.js) dan Mobile (Flutter) |
+| Platform | Web (React.js) dan Mobile (Flutter — repository terpisah) |
 | Backend | Laravel 12 REST API dengan PostgreSQL |
 
 > Dokumen ini adalah sumber kebenaran (source of truth) untuk scope, arsitektur, dan aturan bisnis proyek Mediva. AI agent/MCP yang bekerja di proyek ini WAJIB merujuk ke dokumen ini sebelum membuat keputusan implementasi. Lihat juga `workflow.md` (aturan kerja AI) dan `agent.md` (standar coding).
@@ -87,10 +87,10 @@ Business logic, autentikasi, validasi, database access, order processing, stock 
 
 | Layer | Teknologi | Catatan |
 |---|---|---|
-| Frontend Web | **React.js** | Web admin, web staf, dashboard, management interface. Berkomunikasi dengan Laravel via REST API. |
-| Backend | **Laravel 12** (PHP ≥ 8.3) | REST API, auth, authorization, validation, business logic, service layer, AI integration, recommendation engine, payment, notification |
-| Mobile | **Flutter / Dart** | Aplikasi mobile untuk pembeli. Berkomunikasi dengan Laravel via REST API. |
-| Database | **PostgreSQL** | Database utama: users, kategoris, obats, batches, orders, order_items, pergerakan_stok, resep, notifikasis, obat_embeddings, interaksi_penggunas |
+| Frontend Web | **React.js 19 + Vite 8** | Web admin, web staf, dashboard, management interface, laporan Excel/PDF (`exceljs`, `jspdf`, `recharts`, `three`, Tailwind CSS v3 + `@heroicons/react`). Berkomunikasi dengan Laravel via REST API. |
+| Backend | **Laravel 12** (PHP ≥ 8.2) | REST API, auth (Sanctum Bearer Token), OTP WhatsApp (Fonnte), authorization, validation, business logic, service layer, upload gambar aman, AI integration, recommendation engine, payment, notification |
+| Mobile | **Flutter / Dart** | Aplikasi mobile untuk pembeli (dikelola di repository GitHub terpisah). Berkomunikasi dengan Laravel via REST API. |
+| Database | **PostgreSQL** | Database utama: `users`, `kategoris`, `obats`, `batches`, `orders`, `order_items`, `pergerakan_stok`, `resep`, `notifikasis`, `obat_embeddings`, `interaksi_penggunas`, `stock_reservations`, `stock_reservation_items` |
 | Vector Database Capability | **pgvector** | Extension PostgreSQL untuk menyimpan & mencari embedding/vector. Fokus: semantic search, medicine similarity, product similarity, recommendation support. Data transaksional (harga, stok, tanggal, quantity, order ID, user ID) tetap relasional, **tidak** diubah jadi vector. |
 | AI Provider | **Gemini API** | Provider awal untuk fitur generative AI. Arsitektur AI dibuat melalui backend Laravel sehingga provider dapat diganti tanpa mengubah mobile/web. |
 | Payment | **Midtrans Sandbox** | Simulasi pembayaran untuk pengembangan dan demonstrasi. |
@@ -227,28 +227,32 @@ Desain acuan: file Figma "Mediva — Login & Beranda" dan `design.md`. Dua peran
   ```
 - **Pesanan Online:** daftar pesanan masuk (kode, pembeli, metode, total, status, detail), ubah status, pembatalan, pantau payment status. Status: `diproses`, `siap_diambil`, `selesai`, `dibatalkan`.
 - **Validasi Resep Obat Keras:** lihat, validasi, tolak, catat validator & waktu validasi.
-- **Kasir:** transaksi cash (katalog obat, keranjang, total, uang diterima, bayar), validasi stok, update stok.
-- **Laporan:** laporan pergerakan stok (filter tanggal; kolom No, Tanggal, Nama Obat, Pemasukan, Pengeluaran, Stok Akhir; baris TOTAL), ekspor PDF dan Excel.
+- **Kasir:** transaksi POS walk-in mendukung **Tunai** dan **QRIS Manual** (katalog obat, keranjang, total, uang diterima/konfirmasi QRIS, bayar), pengingat resep fisik non-blocking untuk obat keras, validasi stok, update stok FEFO langsung.
+- **Laporan:** laporan pergerakan stok (filter tanggal; kolom No, Tanggal, Nama Obat, Batch, Pemasukan, Pengeluaran, Stok Akhir; baris TOTAL), ekspor PDF dan Excel.
 
 ### 11.2 Admin (memantau, tanpa akses operasional)
-- **Dashboard Admin:** Pendapatan Bulan Ini, Total Obat Real, Pesanan Selesai, Obat Menipis; grafik transaksi; diagram metode pembayaran.
-- **Kelola Pengguna:** CRUD pengguna, kelola peran, nonaktifkan pengguna.
+- **Dashboard Admin:** Pendapatan Bulan Ini, Total Obat Real, Pesanan Selesai, Obat Menipis; grafik transaksi dengan filter tanggal; diagram metode pembayaran.
+- **Kelola Pengguna:** CRUD pengguna internal (admin & staf), kelola peran, nonaktifkan/aktifkan pengguna (`is_active`).
 - **Data Obat:** daftar obat **hanya lihat** (tanpa tambah, ubah, hapus).
-- **Laporan:** sama seperti staf (filter tanggal, ekspor PDF dan Excel).
+- **Laporan:** laporan penjualan obat (`GET /api/stock/sales-report`, filter tanggal, ekspor PDF dan Excel).
 - Admin **tidak** mengelola stok/batch, pesanan, resep, kasir, atau mengubah data obat.
 
-## 12. Backend API — Modul Endpoint
+## 12. Backend API — Modul Endpoint (Aktual)
 
 | Kelompok | Endpoint |
 |---|---|
-| Authentication | `/register` `/login` `/logout` `/forgot-password` `/send-otp` `/verify-otp` |
-| Catalog | `/kategori` `/obats` `/obats/{id}` |
-| Cart / Order | `/orders` `/orders/{id}` `/orders/checkout` `/orders/{id}/cancel` |
-| Prescription | `/prescriptions` `/prescriptions/upload` `/prescriptions/{id}` `/prescriptions/{id}/validate` |
-| Notification | `/notifications` `/notifications/unread` `/notifications/{id}/read` `/notifications/read-all` |
-| Payment | `/payments` `/midtrans` `/midtrans/callback` |
-| AI | `/ai/chat` `/ai/search` |
-| Recommendation | `/recommendations` `/recommendations/product/{id}` |
+| Health & Public Catalog | `GET /health` · `GET /katalog/kategoris` · `GET /katalog/obats` · `GET /katalog/obats/{id}` |
+| Authentication & OTP | `POST /register` · `POST /verify-otp-register` · `POST /login` · `POST /logout` · `POST /forgot-password` · `POST /verify-otp` · `POST /reset-password` · `POST /change-password` · `GET /user` |
+| User Management (Admin) | `GET/POST /users` · `GET/PUT/DELETE /users/{id}` · `PATCH /users/{id}/status` |
+| Dashboard & Reports | `GET /dashboard/stats` · `GET /obat/count` · `GET /stock/movements` · `GET /stock/sales-report` |
+| Catalog Management | `GET/POST /obat` · `GET/PUT/DELETE /obat/{id}` · `POST/PUT/DELETE /kategoris` |
+| Stock & Batch (Staf) | `GET/POST /batches` · `GET /batches/{id}` · `PUT /batches/{id}/adjust` |
+| POS Kasir (Staf) | `POST /kasir/transaksi` |
+| Orders & Payment | `GET/POST /orders` · `GET /orders/{id}` · `PATCH /orders/{id}/status` · `POST /orders/{id}/confirm-payment` · `POST /orders/{id}/pay` · `POST /orders/{id}/cancel` · `POST /payment/midtrans/callback` |
+| Prescription | `GET/POST /resep` · `GET /resep/{id}` · `POST /resep/{id}/validate` |
+| Notification *(planned)* | `/notifications` `/notifications/unread` `/notifications/{id}/read` `/notifications/read-all` |
+| AI *(planned)* | `/ai/chat` `/ai/search` |
+| Recommendation *(planned)* | `/recommendations` `/recommendations/product/{id}` |
 
 > Endpoint final dapat disesuaikan ketika implementasi API dimulai.
 
@@ -286,16 +290,16 @@ Staf melayani pembeli walk-in langsung di apotek:
 - **user_id:** NULL (pembeli walk-in tidak punya akun / tidak perlu login)
 - **created_by:** WAJIB berisi ID staf yang sedang login di kasir (NOT NULL)
 - **order_source:** `'pos'`
-- **Metode pembayaran:** `'cash'` (versi awal hanya cash, Midtrans untuk POS opsional nanti)
+- **Metode pembayaran:** `'cash'` (tunai langsung) atau `'qris'` (QRIS statis manual di apotek, tanpa Midtrans)
 - **Status flow:** Langsung `selesai` setelah transaksi kasir berhasil
-- **Payment status:** Langsung `'paid'` (cash diterima langsung)
+- **Payment status:** Langsung `'paid'` (pembayaran terkonfirmasi langsung)
 
 **Flow:**
 1. Staf login web → buka halaman Kasir
-2. Scan/pilih obat → add to cart kasir → subtotal
-3. Pembeli bayar cash → staf input uang diterima → hitung kembalian
-4. Konfirmasi transaksi → order langsung status `selesai`, payment_status `paid`
-5. Stok otomatis berkurang via FEFO
+2. Pilih obat → add to cart kasir → subtotal
+3. Pilih metode pembayaran (`cash` atau `qris` manual) → jika tunai input uang diterima & hitung kembalian; jika QRIS konfirmasi pembayaran diterima
+4. Konfirmasi transaksi (`POST /api/kasir/transaksi`) → order langsung status `selesai`, payment_status `paid`
+5. Stok otomatis berkurang via FEFO secara atomik (tanpa reservasi mobile)
 6. Transaksi tercatat di laporan
 
 **PENTING:** Pembeli walk-in TIDAK perlu register/login. Mereka dilayani langsung oleh staf.
@@ -307,10 +311,10 @@ Staf melayani pembeli walk-in langsung di apotek:
 | **user_id** | ID pembeli (NOT NULL) | NULL |
 | **created_by** | NULL | ID staf (NOT NULL) |
 | **order_source** | `'mobile'` | `'pos'` |
-| **Pembayaran** | Midtrans / Cash saat ambil | Cash langsung |
+| **Pembayaran** | Midtrans / Cash saat ambil | Cash langsung / QRIS Manual (tanpa Midtrans) |
 | **Status flow** | Multi-step (diproses → siap_diambil → selesai) | Langsung selesai |
 | **Payment status** | Terpisah (unpaid → paid) | Langsung paid |
-| **Resep** | Upload via mobile, validasi staf | Validasi langsung jika ada |
+| **Resep** | Upload via mobile, validasi staf | Pemeriksaan fisik langsung oleh staf (tanpa upload) |
 
 ## 14. Database Design — Core Tables
 
@@ -318,7 +322,7 @@ Nama tabel dan kolom di bawah mengikuti **database aktual** (PostgreSQL, dibuat 
 
 ### 14.1 Tabel Existing (Sudah Ada)
 
-**users** — id, username, no_hp, password, role (`admin` / `staf` / `pembeli`), jenis_kelamin (`L` / `P`), tanggal_lahir, otp, otp_verified_at, otp_expired_at, is_active, timestamps
+**users** — id, username, no_hp, password, role (`admin` / `staf` / `pembeli`), jenis_kelamin (`L` / `P`), tanggal_lahir, otp (`varchar(255)` untuk hash bcrypt), otp_verified_at, otp_expired_at, is_active, timestamps
 
 **kategoris** — id, nama, timestamps
 
@@ -327,23 +331,18 @@ Nama tabel dan kolom di bawah mengikuti **database aktual** (PostgreSQL, dibuat 
 **batches** — id, obat_id, batch_number, expired_date, jumlah_awal, jumlah_sisa (CHECK ≥ 0), timestamps
 *(stok total obat dihitung dari jumlah_sisa batch yang belum kedaluwarsa — bukan kolom statis)*
 
-**orders (EXISTING - PERLU MIGRATION)** — id, user_id, order_code, metode_pembayaran (`midtrans` / `cash`), total_harga, status (`diproses` / `siap_diambil` / `selesai` / `dibatalkan`), payment_status (`paid` / `unpaid`), completed_at, midtrans_transaction_id, snap_token, paid_at, timestamps
-
-**⚠️ MIGRATION DIPERLUKAN untuk orders:**
-- **user_id:** Ubah menjadi NULLABLE (untuk mendukung POS walk-in)
-- **created_by:** Tambah kolom NULLABLE `foreignId('created_by')` referensi ke `users.id` (staf yang buat order via POS)
-- **order_source:** Tambah kolom `enum('order_source', ['mobile', 'pos'])` default `'mobile'`
-- **Delete behavior:** Ubah `onDelete('cascade')` menjadi `onDelete('restrict')` atau `onDelete('set null')` untuk mempertahankan histori transaksi
+**orders** — id, user_id (nullable, `ON DELETE SET NULL`), created_by (nullable FK ke `users.id`, `ON DELETE SET NULL`), order_source (`mobile` / `pos`, default `mobile`), order_code, metode_pembayaran (`midtrans` / `cash` / `qris` — *migration `'qris'` disiapkan di `2026_11_28_000001_add_qris_to_orders_metode_pembayaran.php`*), total_harga, status (`diproses` / `siap_diambil` / `selesai` / `dibatalkan`), payment_status (`paid` / `unpaid`), completed_at, midtrans_transaction_id, snap_token, paid_at, timestamps
 
 **order_items** — id, order_id, obat_id, harga, qty (CHECK > 0), subtotal, timestamps
 
-**pergerakan_stok** — id, obat_id, batch_id (jejak batch FEFO), tipe (`masuk` / `keluar` / `penyesuaian`), jumlah, sumber, referensi_id, keterangan, created_by, timestamps
+**pergerakan_stok** — id, obat_id, batch_id (jejak batch FEFO), tipe (`masuk` / `keluar` / `penyesuaian`), jumlah, sumber, referensi_id, keterangan, created_by (nullable, `ON DELETE SET NULL`), timestamps
 
-**resep** — id, user_id, order_id (resep terhubung ke pesanan), foto_resep, status (`pending` / `disetujui` / `ditolak`), validated_by, validated_at, timestamps
+**resep** — id, user_id, order_id (resep terhubung ke pesanan), foto_resep, status (`menunggu_validasi` / `disetujui` / `ditolak`, default `menunggu_validasi`), validated_by, validated_at, timestamps
+*(Resep hanya untuk Mobile Order yang mengandung obat keras; POS walk-in memeriksa resep fisik langsung tanpa upload)*
 
-**⚠️ CATATAN resep:**
-- **user_id:** NULLABLE (untuk mendukung resep walk-in via POS, dimana pembeli tidak punya akun)
-- Resep tidak selalu ada untuk setiap order (hanya untuk obat keras)
+**stock_reservations** — id, order_id (unik, FK `orders` `ON DELETE RESTRICT`), status (`reserved` / `confirmed` / `expired` / `released`), expires_at, timestamps
+
+**stock_reservation_items** — id, reservation_id (FK `stock_reservations` `ON DELETE CASCADE`), batch_id (FK `batches` `ON DELETE RESTRICT`), jumlah, timestamps
 
 **notifikasis** — id, user_id, title, message, tipe, reference_id, is_read, timestamps
 
