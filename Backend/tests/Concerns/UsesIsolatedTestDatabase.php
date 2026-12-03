@@ -27,6 +27,8 @@ trait UsesIsolatedTestDatabase
             return;
         }
 
+        Schema::dropIfExists('interaksi_penggunas');
+        Schema::dropIfExists('obat_embeddings');
         Schema::dropIfExists('stock_reservation_items');
         Schema::dropIfExists('stock_reservations');
         Schema::dropIfExists('pergerakan_stok');
@@ -172,6 +174,23 @@ trait UsesIsolatedTestDatabase
             $table->foreignId('batch_id')->constrained('batches')->onDelete('restrict');
             $table->integer('jumlah');
             $table->timestamps();
+        });
+
+        Schema::create('obat_embeddings', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('obat_id')->unique()->constrained('obats')->onDelete('cascade');
+            $table->text('content');
+            $table->string('embedding_model')->default('gemini-embedding-001');
+            $table->text('embedding')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('interaksi_penggunas', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
+            $table->foreignId('obat_id')->constrained('obats')->onDelete('cascade');
+            $table->string('event_type');
+            $table->timestamp('created_at')->useCurrent();
         });
     }
 }
