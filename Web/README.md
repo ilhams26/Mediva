@@ -1,16 +1,35 @@
-# React + Vite
+# Mediva Web — Admin & Staf Portal (React 19 + Vite 8)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplikasi web internal **Mediva — Smart Medicine Platform** untuk peran **Admin** (pemantauan, pengguna, data obat read-only, laporan penjualan) dan **Staf** (operasional obat, kategori, stok & batch FEFO, kasir POS, pesanan online & validasi resep, laporan pergerakan stok).
 
-Currently, two official plugins are available:
+> Lihat dokumen utama di root repository: [README.md](../README.md) · [design.md](../design.md) · [PROJECT_ROADMAP.md](../PROJECT_ROADMAP.md)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Tech Stack Aktual
 
-## React Compiler
+- **Framework:** React 19 + Vite 8 + React Router 7 (lazy-loaded routes)
+- **Styling & Icons:** Tailwind CSS v3 (`3.4.19`), PostCSS 8, Autoprefixer, `@heroicons/react`
+- **HTTP & Auth:** Axios (`src/services/api.js`) dengan Sanctum Bearer Token di `sessionStorage`
+- **Visualisasi & Ekspor:** Recharts, Three.js (`Login3DBackground.jsx`), ExcelJS, jsPDF (`jspdf-autotable`)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Setup & Scripts
 
-## Expanding the ESLint configuration
+```bash
+npm install
+cp .env.example .env
+# Atur VITE_API_URL=http://localhost:8000/api
+npm run dev
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+| Script | Fungsi |
+|---|---|
+| `npm run dev` | Menjalankan dev server Vite |
+| `npm run build` | Build production |
+| `npm run lint` | Menjalankan ESLint |
+| `npm run preview` | Preview hasil production build |
+
+## Rute Utama (`src/routes/AppRoutes.jsx`)
+
+- **Umum:** `/login`, `/`, `/403`
+- **Admin Only:** `/pengguna`, `/obat/data` (read-only)
+- **Staf Only:** `/obat`, `/obat/tambah`, `/obat/edit/:id`, `/kategori`, `/stok`, `/stok/tambah`, `/stok/adjust/:id`, `/stok/riwayat`, `/kasir`, `/pesanan`
+- **Admin & Staf:** `/laporan` (Admin: Laporan Penjualan, Staf: Laporan Pergerakan Stok; ekspor Excel & PDF)

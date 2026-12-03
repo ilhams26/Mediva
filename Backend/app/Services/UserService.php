@@ -105,4 +105,24 @@ class UserService
 
         return $user;
     }
+
+    /**
+     * Perbarui profil milik pengguna yang sedang login (tanpa mengubah role atau is_active).
+     */
+    public function updateProfile(User $user, array $data): User
+    {
+        $user->username = $data['username'];
+
+        if (array_key_exists('tanggal_lahir', $data)) {
+            $user->tanggal_lahir = $data['tanggal_lahir'];
+        }
+
+        if (array_key_exists('jenis_kelamin', $data)) {
+            $user->jenis_kelamin = $data['jenis_kelamin'];
+        }
+
+        $user->save();
+
+        return $user->fresh();
+    }
 }
