@@ -6,9 +6,11 @@ use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\KategoriController;
 use App\Http\Controllers\KasirController;
+use App\Http\Controllers\NotifikasiController;
 use App\Http\Controllers\ObatController;
 use App\Http\Controllers\OrdersController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ResepController;
 use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\UserController;
@@ -57,6 +59,18 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::post('/change-password', [AuthController::class, 'changePassword'])->name('change-password');
     Route::get('/user', fn (Request $request) => $request->user())->name('user');
+
+    // Profile pengguna yang sedang login (pembeli / staf / admin)
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+
+    // Notifications (Fase 8)
+    Route::prefix('notifications')->group(function () {
+        Route::get('/', [NotifikasiController::class, 'index'])->name('notifications.index');
+        Route::get('/unread-count', [NotifikasiController::class, 'unreadCount'])->name('notifications.unread-count');
+        Route::patch('/{id}/read', [NotifikasiController::class, 'markAsRead'])->name('notifications.read');
+        Route::patch('/{id}', [NotifikasiController::class, 'markAsRead'])->name('notifications.mark-read');
+    });
 
     // Dashboard (Admin & Staf)
     Route::get('/dashboard/stats', [ObatController::class, 'dashboardStats'])

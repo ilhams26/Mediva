@@ -9,6 +9,11 @@ use Illuminate\Support\Facades\Log;
 
 class ResepService
 {
+    public function __construct(private ?NotifikasiService $notifikasiService = null)
+    {
+        $this->notifikasiService ??= app(NotifikasiService::class);
+    }
+
     public function getAllResep($filters = [])
     {
         $query = Resep::with(['user', 'order', 'validator']);
@@ -98,6 +103,9 @@ class ResepService
             ]);
 
             DB::commit();
+
+            $this->notifikasiService->notifyResepValidated($resep);
+
             return $resep->load(['user', 'order', 'validator']);
         } catch (\Exception $e) {
             DB::rollBack();
