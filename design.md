@@ -742,48 +742,63 @@ Jangan menggunakan 1440px atau 1132px sebagai lebar fixed konten. Gunakan `max-w
 
 ---
 
-# 11. Struktur folder frontend yang disarankan
+# 11. Struktur folder frontend aktual
 
-Sesuaikan dengan struktur yang sudah ada; jangan menggandakan folder atau menghapus implementasi existing.
+Struktur folder aktual di `Web/` (per 3 Desember 2026):
 
 ```text
 Web/
 ├── public/
-│   ├── brand/
-│   └── models/
+│   ├── favicon.svg
+│   ├── icons.svg
+│   └── logo.png
 ├── src/
 │   ├── assets/
-│   │   └── brand/
+│   │   ├── logo.png
+│   │   └── logoBase64.js
 │   ├── components/
-│   │   ├── buttons/
-│   │   ├── charts/
-│   │   ├── feedback/
-│   │   ├── forms/
-│   │   ├── navigation/
-│   │   ├── tables/
-│   │   └── ui/
-│   ├── layouts/
-│   │   ├── AppShell.jsx
-│   │   ├── Sidebar.jsx
-│   │   └── MobileNavigation.jsx
-│   ├── pages/
-│   │   ├── auth/
-│   │   ├── dashboard/
-│   │   ├── medicines/
-│   │   ├── stock/
-│   │   ├── reports/
-│   │   ├── cashier/
-│   │   ├── orders/
-│   │   └── users/
-│   ├── routes/
-│   ├── services/
-│   ├── hooks/
-│   ├── context/
+│   │   ├── Alert.jsx, Button.jsx, ChartDateFilter.jsx, ConfirmDialog.jsx
+│   │   ├── DashboardNotifications.jsx, DataTable.jsx, EmptyState.jsx, ErrorState.jsx
+│   │   ├── FormField.jsx, LoadingSpinner.jsx, Login3DBackground.jsx, LogoutConfirmModal.jsx
+│   │   ├── MedicinePhotoField.jsx, MedicineThumbnail.jsx, Modal.jsx, ModalPortal.jsx
+│   │   ├── NavMenu.jsx, PageHeader.jsx, Pagination.jsx, Panel.jsx
+│   │   ├── SearchInput.jsx, Sidebar.jsx, Skeleton.jsx, StatCard.jsx
+│   │   ├── StatusBadge.jsx, TableSkeleton.jsx, TableToolbar.jsx
+│   │   └── (legacy cart components: CartItem, CartSummary, OrderConfirmation, QuantitySelector)
 │   ├── config/
+│   │   └── nav.js
+│   ├── context/
+│   │   ├── AuthContext.jsx, auth-context.js
+│   │   └── ToastContext.jsx, toast-context.js
+│   ├── hooks/
+│   │   ├── useAuth.js
+│   │   ├── useCountUp.js
+│   │   └── useToast.js
+│   ├── layouts/
+│   │   └── AppShell.jsx
+│   ├── pages/
+│   │   ├── RoleSelector.jsx (Login)
+│   │   ├── Dashboard.jsx, DashboardAdmin.jsx, DashboardStaf.jsx
+│   │   ├── DataObat.jsx, KelolaObat.jsx, TambahObat.jsx, EditObat.jsx, KelolaKategori.jsx
+│   │   ├── KelolaStok.jsx, TambahBatch.jsx, AdjustStok.jsx, RiwayatStok.jsx
+│   │   ├── KelolaPengguna.jsx
+│   │   ├── Kasir.jsx, Pesanan.jsx, Laporan.jsx
+│   │   └── (legacy: Checkout.jsx — tidak di-route, dialihkan ke /kasir)
+│   ├── routes/
+│   │   ├── AppRoutes.jsx (React.lazy + Suspense)
+│   │   └── ProtectedRoute.jsx
+│   ├── services/
+│   │   ├── api.js, authService.js, batchService.js, cartService.js, cashierService.js
+│   │   ├── dashboardService.js, kategoriService.js, medicineService.js
+│   │   └── orderService.js, reportService.js, resepService.js, userService.js
 │   ├── utils/
+│   │   ├── errorHelper.js, exportUtils.js, format.js, urlHelper.js
 │   ├── App.jsx
+│   ├── index.css
 │   └── main.jsx
 ├── index.html
+├── tailwind.config.js
+├── postcss.config.js
 ├── package.json
 └── package-lock.json
 ```
@@ -810,34 +825,34 @@ Web/
 
 ---
 
-# 13. Definition of Done
+# 13. Definition of Done (Status Aktual — 3 Desember 2026)
 
-- [ ] Seluruh halaman yang dipetakan tersedia pada route yang benar.
-- [ ] Tampilan desktop mempertahankan hierarki, konten, dan bahasa visual Figma.
-- [ ] Warna, font, radius, border, dan shadow berasal dari token Tailwind.
-- [ ] Tidak ada CSS per komponen yang menduplikasi utility Tailwind.
-- [ ] Semua ikon UI menggunakan Heroicons React; tidak ada campuran Iconify.
-- [ ] Sidebar desktop dan navbar/drawer mobile berfungsi.
-- [ ] Menu dan route sesuai role; backend tetap menjadi sumber otorisasi utama.
-- [ ] Tabel dapat digunakan pada layar sempit.
-- [ ] Semua tombol/input memiliki state interaksi jelas.
-- [ ] Loading, empty, error, dan success state ditangani.
-- [ ] Form dan navigasi dapat digunakan dengan keyboard.
-- [ ] Robot tidak menghalangi login dan menghormati reduced motion.
-- [ ] Tidak ada secret/token dalam source code.
-- [ ] Semua aset statis memakai file lokal, bukan URL sementara Figma.
-- [ ] Tidak ada overflow horizontal pada halaman selain area tabel yang memang dapat discroll.
-- [ ] QA visual pada desktop 1440px dan pengujian tablet/mobile telah dilakukan.
+- [x] Seluruh halaman yang dipetakan tersedia pada route yang benar (`/login`, `/`, `/obat`, `/obat/tambah`, `/obat/edit/:id`, `/obat/data`, `/kategori`, `/stok`, `/stok/tambah`, `/stok/adjust/:id`, `/stok/riwayat`, `/laporan`, `/pengguna`, `/kasir`, `/pesanan`, `/403`).
+- [x] Tampilan desktop mempertahankan hierarki, konten, dan bahasa visual Figma.
+- [x] Warna, font, radius, border, dan shadow berasal dari token Tailwind (`Web/tailwind.config.js`).
+- [x] Tidak ada CSS per komponen yang menduplikasi utility Tailwind.
+- [x] Semua ikon UI menggunakan `@heroicons/react`; tidak ada campuran Iconify atau `lucide-react`.
+- [x] Sidebar desktop dan navbar/drawer mobile berfungsi (`AppShell.jsx`).
+- [x] Menu dan route sesuai role (`ProtectedRoute.jsx`, `config/nav.js`); backend tetap menjadi sumber otorisasi utama (`RoleMiddleware`).
+- [x] Tabel dapat digunakan pada layar sempit (horizontal scroll & toolbar responsif).
+- [x] Semua tombol/input memiliki state interaksi jelas.
+- [x] Loading (`Skeleton.jsx`, `TableSkeleton.jsx`), empty (`EmptyState.jsx`), error (`ErrorState.jsx`), dan success (`ToastContext.jsx`) state ditangani.
+- [x] Form dan navigasi dapat digunakan dengan keyboard.
+- [x] Latar 3D login (`Login3DBackground.jsx` — Three.js procedural) tidak menghalangi login dan menghormati `prefers-reduced-motion`.
+- [x] Tidak ada secret/token dalam source code.
+- [x] Semua aset statis memakai file lokal, bukan URL sementara Figma.
+- [x] Tidak ada overflow horizontal pada halaman selain area tabel yang memang dapat discroll.
+- [x] QA visual pada desktop 1440px dan pengujian tablet/mobile telah dilakukan.
 
 ---
 
-# 14. Hal yang perlu dikonfirmasi
+# 14. Status Konfirmasi Keputusan Desain
 
-1. Apakah seluruh halaman pada tabel route masih merupakan versi final Figma, terutama Kasir, Pesanan, dan Kelola Pengguna?
-2. Apakah admin tetap hanya-baca pada Data Obat, sesuai keputusan yang terdokumentasi sebelumnya?
-3. Apakah alur “Lupa sandi?” telah didukung backend?
-4. Apakah robot 3D sudah tersedia sebagai GLB final atau masih placeholder?
-5. Apakah ambang status stok (`Aman`, `Menipis`, `Habis`) sudah ditetapkan pada PRD/backend?
-6. Apakah struktur responsive yang diusulkan telah disetujui sebagai perilaku produk?
+1. **Halaman final Web:** Seluruh halaman utama (Dashboard Admin/Staf, Kelola Obat, Data Obat, Kelola Kategori, Kelola Stok, Riwayat Stok, Kelola Pengguna, Kasir POS, Pesanan & Validasi Resep, Laporan Excel/PDF) telah selesai diimplementasikan.
+2. **Admin Data Obat:** Dikonfirmasi **read-only** (`/obat/data`), ditolak `403` untuk operasi tulis di Backend & Frontend.
+3. **Alur "Lupa sandi?":** Backend sudah mendukung penuh (`/api/forgot-password`, `/api/verify-otp`, `/api/reset-password` via Fonnte OTP); integrasi UI di Web Login bersifat opsional jika diperlukan untuk staf/admin.
+4. **Latar 3D Login:** Menggunakan animasi 3D procedural Three.js (`Login3DBackground.jsx`) yang ringan tanpa file `.glb` eksternal; dapat diganti model GLB jika asset final tersedia.
+5. **Ambang status stok:** Diterapkan berdasarkan `stok_minimum` obat dan `expired_date` batch (`Kedaluwarsa`, `Habis`, `Menipis`, `Aman`).
+6. **Asset QRIS Statis Apotek:** Menunggu file gambar QRIS resmi apotek dari pemilik proyek untuk melengkapi `Kasir.jsx`.
 
 Jika ada perbedaan antara dokumen ini, PRD, backend, dan Figma terbaru, jangan menebak. Catat konflik dan minta keputusan pemilik proyek sebelum mengubah hak akses atau aturan bisnis.
