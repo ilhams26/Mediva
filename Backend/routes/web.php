@@ -32,6 +32,6 @@ Route::get('/storage/{folder}/{filename}', function (string $folder, string $fil
         'Cache-Control' => 'public, max-age=86400',
     ]);
 })
-    ->whereIn('folder', ['obat', 'resep'])
+    ->whereIn('folder', ['obat', 'resep', 'avatar'])
     ->where('filename', '^[A-Za-z0-9._-]+\.(jpg|jpeg|png)$')
     ->name('storage.public.image');
