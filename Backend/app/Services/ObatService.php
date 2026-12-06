@@ -116,7 +116,13 @@ class ObatService
             return $this->getAllObats(null, $kategoriId, $jenis, true, $perPage);
         }
 
-        $semanticScores = $this->semanticSearch->searchObatIds($keyword, $kategoriId, $jenis, 50, 0.64);
+        $semanticScores = $this->semanticSearch->searchObatIds(
+            $keyword,
+            $kategoriId,
+            $jenis,
+            50,
+            SemanticSearchService::DEFAULT_MIN_SIMILARITY
+        );
         $semanticIds = array_keys($semanticScores);
 
         $query = $this->withStockSummary(Obat::query()->with('kategori'))

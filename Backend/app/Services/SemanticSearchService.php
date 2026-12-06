@@ -14,6 +14,11 @@ use Illuminate\Support\Facades\Log;
 class SemanticSearchService
 {
     private const VECTOR_DIMENSIONS = 768;
+    public const DEFAULT_MIN_SIMILARITY = 0.635;
+    private const MAX_SCORE_DROP = 0.055;
+    private const MIN_TOP_Z_SCORE = 1.0;
+    private const MIN_ITEM_Z_SCORE = 0.90;
+    private const MIN_TOP_GAP_ABOVE_MEAN = 0.025;
 
     /**
      * Hasilkan vektor embedding 768-dimensi melalui Gemini Embedding API.
@@ -189,7 +194,8 @@ class SemanticSearchService
 
     /**
      * Cari ID obat aktif yang paling mirip secara semantik melalui pgvector cosine similarity.
-     * Mengembalikan map `[obat_id => similarity_score]` terurut dari skor tertinggi.
+     * Mengembalikan map `[obat_id => similarity_score]` terurut dari skor tertinggi,
+     * sudah disaring agar obat yang tidak relevan (noise/dummy) tidak ikut muncul.
      *
      * @return array<int, float>
      */
@@ -198,7 +204,7 @@ class SemanticSearchService
         ?int $kategoriId = null,
         ?string $jenis = null,
         int $limit = 30,
-        float $minSimilarity = 0.64
+        float $minSimilarity = self::DEFAULT_MIN_SIMILARITY
     ): array {
         if (DB::getDriverName() !== 'pgsql' || trim($query) === '') {
             return [];
@@ -211,8 +217,11 @@ class SemanticSearchService
 
         $literal = $this->formatVectorLiteral($vector);
         $limit = max(1, min(100, $limit));
+        $poolLimit = max($limit, 50);
 
         try {
+            // Ambil pool skor terurut tanpa memotong terlalu awal agar distribusi baseline
+            // (mean & stddev) dapat dihitung secara akurat untuk menyaring noise/hubness.
             $sql = 'SELECT o.id, (1 - (e.embedding <=> ?::vector)) AS similarity
                     FROM obat_embeddings e
                     INNER JOIN obats o ON o.id = e.obat_id
@@ -231,36 +240,95 @@ class SemanticSearchService
                 $bindings[] = $jenis;
             }
 
-            $sql .= ' AND (1 - (e.embedding <=> ?::vector)) >= ?
-                      ORDER BY e.embedding <=> ?::vector ASC
+            $sql .= ' ORDER BY e.embedding <=> ?::vector ASC
                       LIMIT ?';
 
             $bindings[] = $literal;
-            $bindings[] = $minSimilarity;
-            $bindings[] = $literal;
-            $bindings[] = $limit;
+            $bindings[] = $poolLimit;
 
             $rows = DB::select($sql, $bindings);
             if (empty($rows)) {
                 return [];
             }
 
-            $topScore = max(0.0, (float) $rows[0]->similarity);
-            $relativeCutoff = max($minSimilarity, $topScore - 0.075);
-
-            $scores = [];
+            $rankedScores = [];
             foreach ($rows as $row) {
-                $score = max(0.0, (float) $row->similarity);
-                if ($score >= $relativeCutoff) {
-                    $scores[(int) $row->id] = $score;
-                }
+                $rankedScores[(int) $row->id] = max(0.0, (float) $row->similarity);
             }
 
-            return $scores;
+            return $this->filterRelevantScores($rankedScores, $limit, $minSimilarity);
         } catch (\Throwable $e) {
             Log::info('Semantic search skipped, falling back to keyword search: ' . $e->getMessage());
 
             return [];
         }
+    }
+
+    /**
+     * Saring kandidat semantic search dengan 3 lapis ambang relevansi:
+     * 1. Ambang absolut minimum (`$minSimilarity`).
+     * 2. Margin relatif ketat dari skor tertinggi (`topScore - MAX_SCORE_DROP`).
+     * 3. Ambang statistik Z-score terhadap distribusi skor kandidat agar obat tidak relevan
+     *    (termasuk data dummy dengan deskripsi generik/pendek) tersaring otomatis.
+     *
+     * @param  array<int, float>  $rankedScores  Map `[obat_id => similarity]` terurut menurun.
+     * @return array<int, float>
+     */
+    public function filterRelevantScores(
+        array $rankedScores,
+        int $limit = 30,
+        float $minSimilarity = self::DEFAULT_MIN_SIMILARITY
+    ): array {
+        if (empty($rankedScores)) {
+            return [];
+        }
+
+        arsort($rankedScores, SORT_NUMERIC);
+        $values = array_values($rankedScores);
+        $topScore = $values[0];
+
+        if ($topScore < $minSimilarity) {
+            return [];
+        }
+
+        $statCutoff = $minSimilarity;
+        $count = count($values);
+        if ($count >= 4) {
+            $mean = array_sum($values) / $count;
+            $varianceSum = 0.0;
+            foreach ($values as $v) {
+                $diff = $v - $mean;
+                $varianceSum += $diff * $diff;
+            }
+            $stdDev = sqrt($varianceSum / $count);
+
+            if (($topScore - $mean) < self::MIN_TOP_GAP_ABOVE_MEAN) {
+                return [];
+            }
+
+            if ($stdDev > 0.0001) {
+                // Jika skor teratas pun tidak menonjol dibanding rata-rata katalog,
+                // anggap query tidak punya kecocokan semantik yang kuat.
+                if ($topScore < $mean + (self::MIN_TOP_Z_SCORE * $stdDev)) {
+                    return [];
+                }
+                $statCutoff = $mean + (self::MIN_ITEM_Z_SCORE * $stdDev);
+            }
+        }
+
+        $relativeCutoff = $topScore - self::MAX_SCORE_DROP;
+        $effectiveCutoff = max($minSimilarity, $relativeCutoff, $statCutoff);
+
+        $filtered = [];
+        foreach ($rankedScores as $obatId => $score) {
+            if ($score >= $effectiveCutoff) {
+                $filtered[(int) $obatId] = $score;
+                if (count($filtered) >= $limit) {
+                    break;
+                }
+            }
+        }
+
+        return $filtered;
     }
 }
