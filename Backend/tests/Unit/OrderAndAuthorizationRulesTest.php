@@ -225,12 +225,124 @@ class OrderAndAuthorizationRulesTest extends TestCase
             'signature_key' => $validSig,
         ]));
 
+        $rawIntSig = hash('sha512', 'ORD-20261128-001' . '200' . '50000' . 'test-server-key');
+        $this->assertTrue($paymentService->verifySignature([
+            'order_id' => 'ORD-20261128-001',
+            'status_code' => '200',
+            'gross_amount' => '50000',
+            'signature_key' => $rawIntSig,
+        ]));
+
         $this->assertFalse($paymentService->verifySignature([
             'order_id' => 'ORD-20261128-001',
             'status_code' => '200',
             'gross_amount' => '50000.00',
             'signature_key' => 'invalid-signature',
         ]));
+    }
+
+    public function test_payment_service_initiate_handles_snap_response_without_transaction_id_and_reuses_token(): void
+    {
+        require_once base_path('vendor/midtrans/midtrans-php/tests/MT_Tests.php');
+
+        config([
+            'midtrans.server_key' => 'Mid-server-test-key',
+            'midtrans.client_key' => 'Mid-client-test-key',
+            'midtrans.is_production' => false,
+            'midtrans.notification_url' => 'https://example.ngrok-free.dev/api/payment/midtrans/callback',
+        ]);
+
+        $orderServiceMock = Mockery::mock(OrderService::class);
+        $paymentService = new PaymentService($orderServiceMock);
+
+        $order = new class extends Order {
+            public function save(array $options = []): bool
+            {
+                return true;
+            }
+        };
+        $order->order_code = 'ORD-20261206-777';
+        $order->total_harga = 25000;
+        $order->payment_status = 'unpaid';
+        $order->setRelation('user', new User(['username' => 'budi', 'no_hp' => '08123456789']));
+
+        \Midtrans\MT_Tests::$stubHttp = true;
+        \Midtrans\MT_Tests::$stubHttpStatus = ['http_code' => 201];
+        \Midtrans\MT_Tests::$stubHttpResponse = json_encode([
+            'token' => 'snap-token-xyz',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/snap-token-xyz',
+        ]);
+
+        try {
+            $firstResult = $paymentService->initiate($order);
+            $this->assertSame('snap-token-xyz', $firstResult['snap_token']);
+            $this->assertSame('https://app.sandbox.midtrans.com/snap/v4/redirection/snap-token-xyz', $firstResult['redirect_url']);
+            $this->assertNull($firstResult['transaction_id']);
+            $this->assertSame('pending', $firstResult['status']);
+            $this->assertSame('Mid-server-test-key', \Midtrans\MT_Tests::$lastHttpRequest['server_key']);
+
+            // Retry pada order yang sama harus memakai ulang snap_token tanpa memanggil Snap API lagi
+            \Midtrans\MT_Tests::$lastHttpRequest = null;
+            $retryResult = $paymentService->initiate($order);
+            $this->assertSame('snap-token-xyz', $retryResult['snap_token']);
+            $this->assertNull(\Midtrans\MT_Tests::$lastHttpRequest);
+        } finally {
+            \Midtrans\MT_Tests::reset();
+        }
+    }
+
+    public function test_payment_service_handle_notification_configures_midtrans_before_status_check(): void
+    {
+        require_once base_path('vendor/midtrans/midtrans-php/tests/MT_Tests.php');
+
+        config([
+            'midtrans.server_key' => 'Mid-server-webhook-key',
+            'midtrans.client_key' => 'Mid-client-webhook-key',
+            'midtrans.is_production' => false,
+            'midtrans.notification_url' => '',
+        ]);
+
+        \Midtrans\Config::$serverKey = '';
+
+        $orderServiceMock = Mockery::mock(OrderService::class);
+        $paymentService = new PaymentService($orderServiceMock);
+
+        $sig = hash('sha512', 'ORD-20261206-888' . '201' . '30000.00' . 'Mid-server-webhook-key');
+
+        \Midtrans\MT_Tests::$stubHttp = true;
+        \Midtrans\MT_Tests::$stubHttpStatus = ['http_code' => 200];
+        \Midtrans\MT_Tests::$stubHttpResponse = json_encode([
+            'status_code' => '200',
+            'transaction_status' => 'pending',
+            'fraud_status' => 'accept',
+            'order_id' => 'ORD-20261206-888',
+            'transaction_id' => 'tx-888',
+        ]);
+
+        try {
+            $res = $paymentService->handleNotification([
+                'order_id' => 'ORD-20261206-888',
+                'status_code' => '201',
+                'gross_amount' => '30000.00',
+                'transaction_id' => 'tx-888',
+                'signature_key' => $sig,
+            ]);
+
+            $this->assertSame('pending', $res['status']);
+            $this->assertSame('Mid-server-webhook-key', \Midtrans\MT_Tests::$lastHttpRequest['server_key']);
+        } finally {
+            \Midtrans\MT_Tests::reset();
+        }
+    }
+
+    public function test_secure_image_upload_service_upgrades_forwarded_https_scheme(): void
+    {
+        $request = Request::create('http://deon-experimental-dalton.ngrok-free.dev/api/katalog/obats', 'GET');
+        $request->headers->set('X-Forwarded-Proto', 'https');
+
+        $url = SecureImageUploadService::toPublicUrl('storage/obat/sample.jpg', $request);
+
+        $this->assertSame('https://deon-experimental-dalton.ngrok-free.dev/storage/obat/sample.jpg', $url);
     }
 
     public function test_obat_requests_enforce_integer_price_limit_and_stok_minimum_limit(): void
