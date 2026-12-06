@@ -126,6 +126,13 @@ class SecureImageUploadService
 
         $baseUrl = $request?->getSchemeAndHttpHost() ?: rtrim((string) config('app.url', 'http://localhost:8000'), '/');
 
+        if ($request !== null) {
+            $forwardedProto = strtolower(trim(explode(',', (string) $request->headers->get('X-Forwarded-Proto', ''))[0]));
+            if ($forwardedProto === 'https' && str_starts_with($baseUrl, 'http://')) {
+                $baseUrl = 'https://' . substr($baseUrl, 7);
+            }
+        }
+
         return rtrim($baseUrl, '/') . '/' . ltrim($trimmed, '/');
     }
 }
