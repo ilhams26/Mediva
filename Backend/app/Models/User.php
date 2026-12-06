@@ -26,6 +26,7 @@ class User extends Authenticatable
         'otp',
         'jenis_kelamin',
         'tanggal_lahir',
+        'avatar',
         'password',
         'otp_verified_at',
         'otp_expired_at',

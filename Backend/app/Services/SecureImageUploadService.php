@@ -18,7 +18,7 @@ class SecureImageUploadService
 {
     public const MAX_BYTES = 2097152; // 2 MB
 
-    private const ALLOWED_FOLDERS = ['obat', 'resep'];
+    private const ALLOWED_FOLDERS = ['obat', 'resep', 'avatar'];
 
     private const PROTECTED_PATHS = [
         'storage/resep/resep-dummy-amoxicillin.png',
@@ -96,7 +96,11 @@ class SecureImageUploadService
             return;
         }
 
-        if (!str_starts_with($normalized, 'storage/obat/') && !str_starts_with($normalized, 'storage/resep/')) {
+        if (
+            !str_starts_with($normalized, 'storage/obat/') &&
+            !str_starts_with($normalized, 'storage/resep/') &&
+            !str_starts_with($normalized, 'storage/avatar/')
+        ) {
             return;
         }
 
