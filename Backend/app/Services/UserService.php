@@ -125,4 +125,38 @@ class UserService
 
         return $user->fresh();
     }
+
+    /**
+     * Perbarui foto avatar milik pengguna yang sedang login dan hapus file avatar lama.
+     */
+    public function updateAvatar(User $user, string $storedPath, SecureImageUploadService $imageUploadService): User
+    {
+        $oldAvatar = $user->avatar;
+
+        $user->avatar = $storedPath;
+        $user->save();
+
+        if ($oldAvatar && $oldAvatar !== $storedPath) {
+            $imageUploadService->deleteStoredImage($oldAvatar);
+        }
+
+        return $user->fresh();
+    }
+
+    /**
+     * Hapus foto avatar milik pengguna yang sedang login.
+     */
+    public function removeAvatar(User $user, SecureImageUploadService $imageUploadService): User
+    {
+        $oldAvatar = $user->avatar;
+
+        $user->avatar = null;
+        $user->save();
+
+        if ($oldAvatar) {
+            $imageUploadService->deleteStoredImage($oldAvatar);
+        }
+
+        return $user->fresh();
+    }
 }

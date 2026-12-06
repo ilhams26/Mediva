@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Order;
 use App\Services\OrderService;
 use Exception;
+use Illuminate\Support\Facades\Log;
 use Midtrans\Config;
 use Midtrans\Snap;
 use Midtrans\Transaction;
@@ -24,6 +25,40 @@ class PaymentService
     }
 
     /**
+     * Inisialisasi konfigurasi statis Midtrans SDK agar bersih di setiap panggilan.
+     */
+    private function configureMidtrans(bool $withNotificationUrl = false): void
+    {
+        Config::$serverKey = (string) config('midtrans.server_key');
+        Config::$clientKey = (string) config('midtrans.client_key');
+        Config::$isProduction = (bool) config('midtrans.is_production', false);
+        Config::$isSanitized = true;
+        Config::$is3ds = true;
+        Config::$curlOptions = [];
+        Config::$appendNotifUrl = null;
+        Config::$overrideNotifUrl = null;
+
+        if ($withNotificationUrl) {
+            $notifUrl = trim((string) config('midtrans.notification_url', ''));
+            if ($notifUrl !== '') {
+                Config::$overrideNotifUrl = $notifUrl;
+            }
+        }
+    }
+
+    /**
+     * Bangun URL redirection Snap Midtrans dari token yang ada.
+     */
+    private function buildSnapRedirectUrl(string $snapToken): string
+    {
+        $base = config('midtrans.is_production', false)
+            ? 'https://app.midtrans.com'
+            : 'https://app.sandbox.midtrans.com';
+
+        return $base . '/snap/v4/redirection/' . $snapToken;
+    }
+
+    /**
      * Buat transaksi Snap untuk order (jika belum dibayar).
      *
      * @return array{snap_token: string, redirect_url: string, transaction_id: string|null, status: string}
@@ -39,16 +74,35 @@ class PaymentService
             ];
         }
 
+        if (! empty($order->snap_token)) {
+            $existingToken = (string) $order->snap_token;
+
+            return [
+                'snap_token' => $existingToken,
+                'redirect_url' => $this->buildSnapRedirectUrl($existingToken),
+                'transaction_id' => $order->midtrans_transaction_id,
+                'status' => 'pending',
+            ];
+        }
+
         $response = $this->createSnapToken($order);
 
-        $order->snap_token = $response->token;
-        $order->midtrans_transaction_id = $response->transaction_id;
+        $transactionId = isset($response->transaction_id) ? (string) $response->transaction_id : null;
+        $order->snap_token = (string) $response->token;
+        if ($transactionId !== null && $transactionId !== '') {
+            $order->midtrans_transaction_id = $transactionId;
+        }
         $order->save();
 
+        $snapToken = (string) $response->token;
+        $redirectUrl = isset($response->redirect_url) && trim((string) $response->redirect_url) !== ''
+            ? (string) $response->redirect_url
+            : $this->buildSnapRedirectUrl($snapToken);
+
         return [
-            'snap_token' => (string) $response->token,
-            'redirect_url' => (string) ($response->redirect_url ?? ''),
-            'transaction_id' => $response->transaction_id,
+            'snap_token' => $snapToken,
+            'redirect_url' => $redirectUrl,
+            'transaction_id' => $order->midtrans_transaction_id,
             'status' => 'pending',
         ];
     }
@@ -58,11 +112,7 @@ class PaymentService
      */
     private function createSnapToken(Order $order)
     {
-        Config::$serverKey = (string) config('midtrans.server_key');
-        Config::$clientKey = (string) config('midtrans.client_key');
-        Config::$isProduction = (bool) config('midtrans.is_production', false);
-        Config::$appendNotifUrl = (string) config('midtrans.notification_url');
-        Config::$overrideNotifUrl = (string) config('midtrans.notification_url');
+        $this->configureMidtrans(true);
 
         $grossAmount = (int) round((float) $order->total_harga);
 
@@ -71,10 +121,10 @@ class PaymentService
                 'order_id' => (string) $order->order_code,
                 'gross_amount' => $grossAmount,
             ],
-            'payment_type' => 'credit_card',
-            'customer_name' => (string) ($order->user?->username ?? 'Pelanggan Mediva'),
-            'customer_email' => '',
-            'customer_phone' => (string) ($order->user?->no_hp ?? ''),
+            'customer_details' => [
+                'first_name' => (string) ($order->user?->username ?? 'Pelanggan Mediva'),
+                'phone' => (string) ($order->user?->no_hp ?? ''),
+            ],
         ];
 
         $response = Snap::createTransaction($transactionData);
@@ -101,7 +151,8 @@ class PaymentService
 
         $orderId = (string) ($notification['order_id'] ?? '');
         $statusCode = (string) ($notification['status_code'] ?? '');
-        $grossAmount = isset($notification['gross_amount'])
+        $rawGross = (string) ($notification['gross_amount'] ?? '');
+        $formattedGross = isset($notification['gross_amount'])
             ? sprintf('%.2f', (float) $notification['gross_amount'])
             : '0.00';
         $signatureKey = (string) ($notification['signature_key'] ?? '');
@@ -110,9 +161,15 @@ class PaymentService
             return false;
         }
 
-        $expected = hash('sha512', $orderId . $statusCode . $grossAmount . $serverKey);
+        $candidates = array_unique(array_filter([$rawGross, $formattedGross], fn (string $v) => $v !== ''));
+        foreach ($candidates as $grossAmount) {
+            $expected = hash('sha512', $orderId . $statusCode . $grossAmount . $serverKey);
+            if (hash_equals($expected, $signatureKey)) {
+                return true;
+            }
+        }
 
-        return hash_equals($expected, $signatureKey);
+        return false;
     }
 
     /**
@@ -128,14 +185,22 @@ class PaymentService
             return ['status' => 'invalid_signature'];
         }
 
+        $orderId = (string) ($notification['order_id'] ?? $notification['merchant_order_id'] ?? '');
         $transactionId = (string) ($notification['transaction_id'] ?? '');
-        if ($transactionId === '') {
+        if ($transactionId === '' && $orderId === '') {
             return ['status' => 'invalid_payload'];
         }
 
+        $this->configureMidtrans(false);
+
         try {
-            $transactionResponse = Transaction::status($transactionId);
-        } catch (Exception) {
+            $transactionResponse = Transaction::status($transactionId !== '' ? $transactionId : $orderId);
+        } catch (Exception $e) {
+            Log::warning('Midtrans status lookup failed', [
+                'order_id' => $orderId,
+                'error' => $e->getMessage(),
+            ]);
+
             // Gagal memanggil Midtrans -> jangan update order
             return ['status' => 'pending'];
         }
@@ -154,16 +219,21 @@ class PaymentService
             return ['status' => 'pending'];
         }
 
-        $order = Order::where('midtrans_transaction_id', $transactionId)->first()
-            ?? Order::where('order_code', (string) ($notification['merchant_order_id'] ?? $transactionId))->first();
+        $resolvedOrderCode = $orderId !== '' ? $orderId : (string) ($transactionResponse->order_id ?? '');
+        $resolvedTxId = $transactionId !== '' ? $transactionId : (string) ($transactionResponse->transaction_id ?? '');
+
+        $order = ($resolvedOrderCode !== '' ? Order::where('order_code', $resolvedOrderCode)->first() : null)
+            ?? ($resolvedTxId !== '' ? Order::where('midtrans_transaction_id', $resolvedTxId)->first() : null);
 
         if (! $order) {
             return ['status' => 'order_not_found'];
         }
 
         if ($order->payment_status !== 'paid') {
-            $order->midtrans_transaction_id = $transactionId;
-            $order->save();
+            if ($resolvedTxId !== '') {
+                $order->midtrans_transaction_id = $resolvedTxId;
+                $order->save();
+            }
 
             $this->orderService->confirmPayment($order);
         }
