@@ -49,9 +49,14 @@ class StockReservationService
 
         $physical = Batch::whereIn('id', $activeBatchIds)->sum('jumlah_sisa');
 
+        $now = now();
         $reserved = StockReservationItem::query()
             ->join('stock_reservations', 'stock_reservation_items.reservation_id', '=', 'stock_reservations.id')
             ->where('stock_reservations.status', 'reserved')
+            ->where(function ($q) use ($now) {
+                $q->whereNull('stock_reservations.expires_at')
+                    ->orWhere('stock_reservations.expires_at', '>', $now);
+            })
             ->whereIn('stock_reservation_items.batch_id', $activeBatchIds)
             ->sum('stock_reservation_items.jumlah');
 
@@ -179,6 +184,20 @@ class StockReservationService
                 ]);
             }
 
+            if ($reservation->expires_at && $reservation->expires_at->lte(now())) {
+                $reservation->status = 'expired';
+                $reservation->save();
+
+                if ($order->status === 'diproses' && $order->payment_status === 'unpaid') {
+                    $order->status = 'dibatalkan';
+                    $order->save();
+                }
+
+                throw ValidationException::withMessages([
+                    'order_id' => ['Batas waktu pembayaran pesanan telah kedaluwarsa dan pesanan dibatalkan.'],
+                ]);
+            }
+
             $reservationItems = $reservation->items()->get();
             foreach ($reservationItems as $item) {
                 $batch = Batch::where('id', $item->batch_id)->lockForUpdate()->first();
@@ -232,28 +251,168 @@ class StockReservationService
     }
 
     /**
-     * Proses semua reservasi Mobile Order yang sudah melewati expires_at.
+     * Proses semua reservasi Mobile Order yang sudah melewati expires_at
+     * sekaligus membatalkan pesanan unpaid yang kedaluwarsa secara idempotent.
      *
-     * @return int jumlah reservasi yang ditandai expired
+     * @return int jumlah reservasi/pesanan kedaluwarsa yang diproses
      */
-    public function releaseExpiredReservations(): int
+    public function releaseExpiredReservations(?int $userId = null): int
     {
         $now = now();
+        $cancelledOrders = [];
 
-        return DB::transaction(function () use ($now): int {
-            $expired = StockReservation::where('status', 'reserved')
+        $processedCount = DB::transaction(function () use ($now, $userId, &$cancelledOrders): int {
+            $expiredQuery = StockReservation::with('order')
+                ->where('status', 'reserved')
                 ->whereNotNull('expires_at')
-                ->where('expires_at', '<', $now)
-                ->lockForUpdate()
-                ->get();
+                ->where('expires_at', '<=', $now);
+
+            if ($userId !== null) {
+                $expiredQuery->whereHas('order', fn ($q) => $q->where('user_id', $userId));
+            }
+
+            $expired = $expiredQuery->lockForUpdate()->get();
+            $count = 0;
 
             foreach ($expired as $reservation) {
                 $reservation->status = 'expired';
                 $reservation->save();
+                $count++;
+
+                $order = $reservation->order;
+                if (
+                    $order &&
+                    $order->order_source === 'mobile' &&
+                    $order->status === 'diproses' &&
+                    $order->payment_status === 'unpaid'
+                ) {
+                    $order->status = 'dibatalkan';
+                    $order->save();
+                    $cancelledOrders[$order->id] = $order;
+                }
             }
 
-            return $expired->count();
+            // Rekonsiliasi pesanan mobile unpaid yang reservasinya sudah berstatus 'expired'
+            // atau melewati durasi pembayaran namun status order masih 'diproses'.
+            $midtransCutoff = $now->copy()->subSeconds(self::DURASI_MIDTRANS_DETIK);
+            $cashCutoff = $now->copy()->subSeconds(self::DURASI_TUNAI_DETIK);
+
+            $staleOrdersQuery = Order::where('order_source', 'mobile')
+                ->where('status', 'diproses')
+                ->where('payment_status', 'unpaid')
+                ->when($userId !== null, fn ($q) => $q->where('user_id', $userId))
+                ->where(function ($q) use ($midtransCutoff, $cashCutoff) {
+                    $q->whereHas('reservation', fn ($r) => $r->where('status', 'expired'))
+                        ->orWhere(function ($noRes) use ($midtransCutoff, $cashCutoff) {
+                            $noRes->whereDoesntHave('reservation')
+                                ->where(function ($timeCheck) use ($midtransCutoff, $cashCutoff) {
+                                    $timeCheck->where(function ($m) use ($midtransCutoff) {
+                                        $m->where('metode_pembayaran', 'midtrans')
+                                            ->where('created_at', '<=', $midtransCutoff);
+                                    })->orWhere(function ($c) use ($cashCutoff) {
+                                        $c->where('metode_pembayaran', 'cash')
+                                            ->where('created_at', '<=', $cashCutoff);
+                                    });
+                                });
+                        });
+                });
+
+            $staleOrders = $staleOrdersQuery->lockForUpdate()->get();
+            foreach ($staleOrders as $staleOrder) {
+                $staleOrder->status = 'dibatalkan';
+                $staleOrder->save();
+                if (!isset($cancelledOrders[$staleOrder->id])) {
+                    $cancelledOrders[$staleOrder->id] = $staleOrder;
+                    $count++;
+                }
+            }
+
+            return $count;
         });
+
+        if (!empty($cancelledOrders)) {
+            $notifikasiService = app(NotifikasiService::class);
+            foreach ($cancelledOrders as $order) {
+                if ($order->user_id) {
+                    $notifikasiService->createNotification(
+                        (int) $order->user_id,
+                        'Pesanan Kedaluwarsa',
+                        "Pesanan {$order->order_code} otomatis dibatalkan karena melewati batas waktu pembayaran.",
+                        'order',
+                        (int) $order->id
+                    );
+                }
+            }
+        }
+
+        return $processedCount;
+    }
+
+    /**
+     * Periksa apakah satu pesanan Mobile Order sudah kedaluwarsa; jika ya, tandai expired & batalkan otomatis.
+     */
+    public function expireOrderIfNeeded(Order $order): bool
+    {
+        if (
+            !$order->exists ||
+            $order->order_source !== 'mobile' ||
+            $order->status !== 'diproses' ||
+            $order->payment_status !== 'unpaid'
+        ) {
+            return false;
+        }
+
+        $now = now();
+        $reservation = $order->relationLoaded('reservation')
+            ? $order->reservation
+            : $order->reservation()->first();
+
+        $isExpired = false;
+        if ($reservation) {
+            $isExpired = $reservation->status === 'expired'
+                || ($reservation->status === 'reserved' && $reservation->expires_at !== null && $reservation->expires_at->lte($now));
+        } elseif ($order->created_at) {
+            $isExpired = $order->created_at->copy()->addSeconds($this->durasiReservasi($order))->lte($now);
+        }
+
+        if (!$isExpired) {
+            return false;
+        }
+
+        $didCancel = DB::transaction(function () use ($order): bool {
+            $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->first();
+            if (!$lockedOrder || $lockedOrder->status !== 'diproses' || $lockedOrder->payment_status !== 'unpaid') {
+                return false;
+            }
+
+            $lockedRes = $lockedOrder->reservation()->lockForUpdate()->first();
+            if ($lockedRes && $lockedRes->status === 'reserved') {
+                $lockedRes->status = 'expired';
+                $lockedRes->save();
+            }
+
+            $lockedOrder->status = 'dibatalkan';
+            $lockedOrder->save();
+
+            return true;
+        });
+
+        if ($didCancel) {
+            $order->refresh();
+            $order->load(['reservation']);
+
+            if ($order->user_id) {
+                app(NotifikasiService::class)->createNotification(
+                    (int) $order->user_id,
+                    'Pesanan Kedaluwarsa',
+                    "Pesanan {$order->order_code} otomatis dibatalkan karena melewati batas waktu pembayaran.",
+                    'order',
+                    (int) $order->id
+                );
+            }
+        }
+
+        return $didCancel;
     }
 
     /**

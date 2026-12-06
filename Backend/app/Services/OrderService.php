@@ -268,6 +268,9 @@ class OrderService
         ?string $startDate = null,
         ?string $endDate = null
     ) {
+        // Sinkronisasi otomatis pesanan unpaid yang melewati batas waktu pembayaran
+        $this->stockReservation->releaseExpiredReservations($userId !== null ? (int) $userId : null);
+
         $query = Order::with(['user', 'createdBy', 'items.obat', 'resep', 'reservation']);
 
         if ($userId) {
@@ -312,7 +315,17 @@ class OrderService
             ]);
         }
 
+        $this->stockReservation->expireOrderIfNeeded($order);
+
         return $order;
+    }
+
+    /**
+     * Periksa & batalkan order secara otomatis bila batas waktu pembayaran sudah lewat.
+     */
+    public function expireOrderIfNeeded(Order $order): bool
+    {
+        return $this->stockReservation->expireOrderIfNeeded($order);
     }
 
     /**
