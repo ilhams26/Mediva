@@ -55,7 +55,12 @@ class PaymentController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
-            return $this->error('Gagal membuat token pembayaran Midtrans. Silakan coba lagi.', 422);
+            $msg = str_contains(strtolower($e->getMessage()), 'kedaluwarsa') ||
+                str_contains(strtolower($e->getMessage()), 'dibatalkan')
+                ? $e->getMessage()
+                : 'Gagal membuat token pembayaran Midtrans. Silakan coba lagi.';
+
+            return $this->error($msg, 422);
         }
 
         return $this->success($result, 'Token pembayaran Midtrans berhasil dibuat.');

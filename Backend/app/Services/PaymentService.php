@@ -74,6 +74,14 @@ class PaymentService
             ];
         }
 
+        if ($order->exists) {
+            $this->orderService->expireOrderIfNeeded($order);
+        }
+
+        if ($order->status === 'dibatalkan') {
+            throw new Exception('Pesanan telah kedaluwarsa atau dibatalkan. Silakan buat pesanan baru.');
+        }
+
         if (! empty($order->snap_token)) {
             $existingToken = (string) $order->snap_token;
 
@@ -116,6 +124,19 @@ class PaymentService
 
         $grossAmount = (int) round((float) $order->total_harga);
 
+        $expiryMinutes = 15;
+        $reservation = $order->relationLoaded('reservation')
+            ? $order->reservation
+            : ($order->exists ? $order->reservation()->first() : null);
+
+        if ($reservation && $reservation->expires_at) {
+            $remainingSeconds = now()->diffInSeconds($reservation->expires_at, false);
+            if ($remainingSeconds <= 0) {
+                throw new Exception('Batas waktu pembayaran pesanan telah kedaluwarsa. Silakan buat pesanan baru.');
+            }
+            $expiryMinutes = max(1, min(15, (int) ceil($remainingSeconds / 60)));
+        }
+
         $transactionData = [
             'transaction_details' => [
                 'order_id' => (string) $order->order_code,
@@ -124,6 +145,10 @@ class PaymentService
             'customer_details' => [
                 'first_name' => (string) ($order->user?->username ?? 'Pelanggan Mediva'),
                 'phone' => (string) ($order->user?->no_hp ?? ''),
+            ],
+            'expiry' => [
+                'unit' => 'minutes',
+                'duration' => $expiryMinutes,
             ],
         ];
 
@@ -205,6 +230,21 @@ class PaymentService
             return ['status' => 'pending'];
         }
 
+        $transactionStatus = strtolower(trim((string) ($transactionResponse->transaction_status ?? '')));
+        $resolvedOrderCode = $orderId !== '' ? $orderId : (string) ($transactionResponse->order_id ?? '');
+        $resolvedTxId = $transactionId !== '' ? $transactionId : (string) ($transactionResponse->transaction_id ?? '');
+
+        if (in_array($transactionStatus, ['expire', 'cancel', 'deny'], true)) {
+            $order = ($resolvedOrderCode !== '' ? Order::where('order_code', $resolvedOrderCode)->first() : null)
+                ?? ($resolvedTxId !== '' ? Order::where('midtrans_transaction_id', $resolvedTxId)->first() : null);
+
+            if ($order && $order->payment_status !== 'paid' && $order->status === 'diproses') {
+                $this->orderService->cancelOrder($order);
+            }
+
+            return ['status' => 'cancelled'];
+        }
+
         if ((int) ($transactionResponse->status_code ?? 0) !== 200) {
             return ['status' => 'pending'];
         }
@@ -214,13 +254,9 @@ class PaymentService
             return ['status' => 'fraud_rejected'];
         }
 
-        $transactionStatus = strtolower(trim((string) ($transactionResponse->transaction_status ?? '')));
         if (! in_array($transactionStatus, ['settlement', 'capture', 'paid'], true)) {
             return ['status' => 'pending'];
         }
-
-        $resolvedOrderCode = $orderId !== '' ? $orderId : (string) ($transactionResponse->order_id ?? '');
-        $resolvedTxId = $transactionId !== '' ? $transactionId : (string) ($transactionResponse->transaction_id ?? '');
 
         $order = ($resolvedOrderCode !== '' ? Order::where('order_code', $resolvedOrderCode)->first() : null)
             ?? ($resolvedTxId !== '' ? Order::where('midtrans_transaction_id', $resolvedTxId)->first() : null);

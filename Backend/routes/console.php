@@ -9,6 +9,5 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Master Part 3 F — Proses reservasi kedaluwarsa.
-// Scli: schedule aman (idempotent), interval 30 menit (cara disetujui; aman dijalankan berulang).
-Schedule::command(ReleaseExpiredStockReservationsCommand::class)->everyTenMinutes();
+// Master Part 3 F — Proses reservasi & pesanan kedaluwarsa secara berkala (idempotent).
+Schedule::command(ReleaseExpiredStockReservationsCommand::class)->everyMinute();
