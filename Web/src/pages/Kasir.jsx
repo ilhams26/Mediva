@@ -9,14 +9,23 @@ import {
   BanknotesIcon,
   QrCodeIcon,
   ShoppingBagIcon,
+  PrinterIcon,
+  EyeIcon,
+  ArrowPathIcon,
 } from "@heroicons/react/24/outline";
 import { useAuth } from "../hooks/useAuth";
 import { useToast } from "../hooks/useToast";
 import { PageHeader } from "../components/PageHeader";
 import { ModalPortal } from "../components/ModalPortal";
 import { ProductGridSkeleton } from "../components/Skeleton";
+import { ReceiptThermal } from "../components/ReceiptThermal";
 import { extractApiError } from "../utils/errorHelper";
 import { resolveStorageUrl } from "../utils/urlHelper";
+import {
+  printThermalReceipt,
+  changePrinterPort,
+  isWebSerialSupported,
+} from "../utils/thermalPrinter";
 import { getMedicines, createPosTransaction } from "../services/cashierService";
 import {
   getCart,
@@ -50,7 +59,11 @@ export default function Kasir() {
 
   const [loadingMedicines, setLoadingMedicines] = useState(true);
   const [loadingPayment, setLoadingPayment] = useState(false);
-  const [success, setSuccess] = useState(null);
+  const [lastTransaction, setLastTransaction] = useState(null);
+  const [printingReceipt, setPrintingReceipt] = useState(false);
+  const [changingPort, setChangingPort] = useState(false);
+  const [showReceiptPreview, setShowReceiptPreview] = useState(false);
+  const webSerialSupported = isWebSerialSupported();
 
   const loadMedicines = useCallback(async () => {
     setLoadingMedicines(true);
@@ -180,6 +193,7 @@ export default function Kasir() {
     const snapshotItems = cart.map((item) => ({
       nama: item.nama,
       qty: Number(item.qty),
+      harga: Number(item.harga),
       subtotal: Number(item.harga) * Number(item.qty),
     }));
 
@@ -198,14 +212,32 @@ export default function Kasir() {
       setLoadingPayment(true);
       const data = await createPosTransaction(payload);
 
-      setSuccess({
+      const resolvedMethod = data.metode_pembayaran || paymentMethod;
+      const resolvedTotal = data.total_harga || total;
+      const resolvedReceived =
+        resolvedMethod === "cash" ? (data.uang_diterima ?? received) : null;
+      const resolvedChange =
+        resolvedMethod === "cash" ? (data.kembalian ?? change) : null;
+      const resolvedCreatedAt = data.created_at || new Date().toISOString();
+      const resolvedCashier = user?.username || user?.name || "Kasir";
+
+      setLastTransaction({
+        orderCode: data.order_code,
         code: data.order_code,
-        metode: data.metode_pembayaran,
-        total: data.total_harga || total,
-        received: paymentMethod === "cash" ? (data.uang_diterima ?? received) : null,
-        change: paymentMethod === "cash" ? (data.kembalian ?? change) : null,
+        tanggal: resolvedCreatedAt,
+        createdAt: resolvedCreatedAt,
+        kasir: resolvedCashier,
+        cashierName: resolvedCashier,
+        metode: resolvedMethod,
+        metodePembayaran: resolvedMethod === "qris" ? "QRIS" : "Tunai",
+        total: resolvedTotal,
+        uangDiterima: resolvedReceived,
+        received: resolvedReceived,
+        kembalian: resolvedChange,
+        change: resolvedChange,
         items: snapshotItems,
       });
+      setShowReceiptPreview(false);
 
       clearCart();
       setCart([]);
@@ -550,8 +582,14 @@ export default function Kasir() {
       </div>
 
       {/* MODAL TRANSAKSI BERHASIL */}
-      {success && (
-        <ModalPortal destructive={false} onBackdropClick={() => setSuccess(null)}>
+      {lastTransaction && (
+        <ModalPortal
+          destructive={false}
+          onBackdropClick={() => {
+            setLastTransaction(null);
+            setShowReceiptPreview(false);
+          }}
+        >
           <div className="mediva-modal-in max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-mediva-border bg-white p-7 text-center shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)]">
             <CheckCircleIcon className="mx-auto mb-3 h-14 w-14 text-emerald-500" aria-hidden="true" />
 
@@ -561,29 +599,29 @@ export default function Kasir() {
             <div className="my-5 space-y-2.5 rounded-xl bg-mediva-page/70 p-4 text-left text-sm">
               <div className="flex justify-between gap-3">
                 <span className="text-mediva-muted">Kode Transaksi</span>
-                <strong className="font-mono text-mediva-primary">{success.code}</strong>
+                <strong className="font-mono text-mediva-primary">{lastTransaction.code}</strong>
               </div>
 
               <div className="flex justify-between">
                 <span className="text-mediva-muted">Metode</span>
-                <strong>{success.metode === "qris" ? "QRIS Manual" : "Tunai"}</strong>
+                <strong>{lastTransaction.metode === "qris" ? "QRIS Manual" : "Tunai"}</strong>
               </div>
 
               <div className="flex justify-between">
                 <span className="text-mediva-muted">Total</span>
-                <strong>{formatRupiah(success.total)}</strong>
+                <strong>{formatRupiah(lastTransaction.total)}</strong>
               </div>
 
-              {success.metode === "cash" && (
+              {lastTransaction.metode === "cash" && (
                 <>
                   <div className="flex justify-between">
                     <span className="text-mediva-muted">Uang Diterima</span>
-                    <strong>{formatRupiah(success.received)}</strong>
+                    <strong>{formatRupiah(lastTransaction.received)}</strong>
                   </div>
                   <div className="flex justify-between border-t border-mediva-border-soft pt-2.5">
                     <span className="font-semibold">Kembalian</span>
                     <strong className="text-emerald-600">
-                      {formatRupiah(success.change)}
+                      {formatRupiah(lastTransaction.change)}
                     </strong>
                   </div>
                 </>
@@ -592,11 +630,95 @@ export default function Kasir() {
 
             <button
               type="button"
-              onClick={() => setSuccess(null)}
+              onClick={() => {
+                setLastTransaction(null);
+                setShowReceiptPreview(false);
+              }}
               className="w-full rounded-xl bg-mediva-primary py-3 text-sm font-semibold text-white transition hover:bg-mediva-primary/90"
             >
               Transaksi Berikutnya
             </button>
+
+            <button
+              type="button"
+              disabled={printingReceipt || changingPort}
+              onClick={async () => {
+                try {
+                  setPrintingReceipt(true);
+                  const res = await printThermalReceipt(lastTransaction);
+                  if (res?.mode === "serial") {
+                    toast.success("Struk berhasil dikirim ke printer thermal.");
+                  } else {
+                    toast.info("Browser tidak mendukung Web Serial; membuka dialog cetak 58 mm.");
+                  }
+                } catch (err) {
+                  if (err?.code === "PORT_CANCELLED") {
+                    toast.warning(err.message);
+                  } else {
+                    toast.error(err?.message || "Gagal mencetak struk ke printer.");
+                  }
+                } finally {
+                  setPrintingReceipt(false);
+                }
+              }}
+              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-mediva-primary bg-white py-3 text-sm font-semibold text-mediva-primary transition hover:bg-mediva-page disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {printingReceipt ? (
+                <span
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-mediva-primary border-t-transparent"
+                  aria-hidden="true"
+                />
+              ) : (
+                <PrinterIcon className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>{printingReceipt ? "Mencetak Struk..." : "Cetak Struk"}</span>
+            </button>
+
+            {webSerialSupported && (
+              <button
+                type="button"
+                disabled={printingReceipt || changingPort}
+                onClick={async () => {
+                  try {
+                    setChangingPort(true);
+                    await changePrinterPort();
+                    toast.success(
+                      "Port printer baru berhasil terhubung. Klik Cetak Struk untuk mencetak."
+                    );
+                  } catch (err) {
+                    if (err?.code === "PORT_CANCELLED") {
+                      toast.warning(err.message);
+                    } else {
+                      toast.error(err?.message || "Gagal mengganti port printer.");
+                    }
+                  } finally {
+                    setChangingPort(false);
+                  }
+                }}
+                className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-mediva-border-soft bg-slate-50 py-2 text-xs font-medium text-mediva-muted transition hover:border-mediva-border hover:bg-mediva-page hover:text-mediva-primary disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <ArrowPathIcon
+                  className={`h-3.5 w-3.5 ${changingPort ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                <span>{changingPort ? "Menghubungkan Port..." : "Ganti Port Printer"}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowReceiptPreview((prev) => !prev)}
+              className="mt-2.5 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-mediva-muted transition hover:text-mediva-primary"
+            >
+              <EyeIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{showReceiptPreview ? "Sembunyikan Pratinjau Struk" : "Lihat Pratinjau Struk"}</span>
+            </button>
+
+            {showReceiptPreview && (
+              <div className="mt-3 border-t border-mediva-border-soft pt-3">
+                <ReceiptThermal transaction={lastTransaction} />
+              </div>
+            )}
           </div>
         </ModalPortal>
       )}
