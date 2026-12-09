@@ -120,7 +120,8 @@ export function Laporan() {
         setSummary(res.summary || null);
       } catch (err) {
         if (cancelled) return;
-        toast.error(extractApiError(err, "Gagal memuat data laporan dari server."));
+        const parsed = extractApiError(err, "Gagal memuat data laporan dari server.");
+        toast.error(parsed.message);
         setData([]);
         setSummary(null);
       } finally {
@@ -341,12 +342,12 @@ export function Laporan() {
               )}
             </thead>
 
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-blue-100/70">
               {loading ? (
                 <TableSkeletonRows rows={6} columns={isAdmin ? 7 : 8} />
               ) : data.length === 0 ? (
                 <tr>
-                  <td colSpan={isAdmin ? 7 : 8} className="px-6 py-12 text-center">
+                  <td colSpan={isAdmin ? 7 : 8} className="bg-white px-6 py-12 text-center">
                     <div className="flex flex-col items-center justify-center text-mediva-muted">
                       <DocumentTextIcon className="mb-2 h-9 w-9 text-slate-300" aria-hidden="true" />
                       <p className="text-sm font-semibold text-slate-600">
@@ -362,7 +363,7 @@ export function Laporan() {
                 data.map((row, idx) => (
                   <tr
                     key={row.id || idx}
-                    className="transition-colors hover:bg-blue-50/40"
+                    className="odd:bg-white even:bg-[#F3F8FF] transition-colors hover:bg-[#E7F1FF]/80"
                   >
                     <td className="px-4 py-3 text-center text-xs font-medium text-slate-500">
                       {idx + 1}
@@ -396,7 +397,7 @@ export function Laporan() {
                   return (
                     <tr
                       key={row.id || idx}
-                      className="transition-colors hover:bg-blue-50/40"
+                      className="odd:bg-white even:bg-[#F3F8FF] transition-colors hover:bg-[#E7F1FF]/80"
                     >
                       <td className="px-4 py-3 text-center text-xs font-medium text-slate-500">
                         {idx + 1}

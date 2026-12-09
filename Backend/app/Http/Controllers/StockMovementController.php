@@ -162,7 +162,7 @@ class StockMovementController extends Controller
                 'id' => $item->id,
                 'order_id' => $item->order_id,
                 'obat_id' => $item->obat_id,
-                'kode_order' => $item->order?->kode_order ?? ('ORD-' . $item->order_id),
+                'kode_order' => $item->order?->order_code ?? ('ORD-' . $item->order_id),
                 'order_source' => $item->order?->order_source ?? 'online',
                 'tanggal' => $tanggal,
                 'nama_obat' => $item->obat?->nama ?? ('Obat #' . $item->obat_id),
