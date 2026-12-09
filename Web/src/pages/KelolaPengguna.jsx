@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
+  ChevronDownIcon,
+  FunnelIcon,
   PencilSquareIcon,
   TrashIcon,
   UserPlusIcon,
@@ -27,6 +29,26 @@ const ROLE_OPTIONS = [
   { value: 'staf', label: 'Staf' },
 ];
 
+const ROLE_FILTER_OPTIONS = [
+  { value: 'web', label: 'Pengguna Web' },
+  { value: 'pembeli', label: 'Pembeli' },
+];
+
+const ROLE_BADGE_MAP = {
+  admin: {
+    label: 'Admin',
+    className: 'border-blue-200 bg-blue-50 text-blue-700',
+  },
+  staf: {
+    label: 'Staf',
+    className: 'border-sky-200 bg-sky-50 text-sky-700',
+  },
+  pembeli: {
+    label: 'Pembeli',
+    className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  },
+};
+
 const USERNAME_REGEX = /^[a-zA-Z0-9_]+$/;
 const PHONE_REGEX = /^(\+62|62|0)8[1-9][0-9]{6,11}$/;
 const MIN_PASSWORD_LENGTH = 8;
@@ -45,6 +67,7 @@ export default function KelolaPengguna() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('web');
   const [showModal, setShowModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
   const [form, setForm] = useState(DEFAULT_FORM);
@@ -60,7 +83,7 @@ export default function KelolaPengguna() {
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const result = await getUsers(search);
+        const result = await getUsers(search, roleFilter);
         if (!ignore) {
           setUsers(result.data);
         }
@@ -81,12 +104,12 @@ export default function KelolaPengguna() {
       ignore = true;
       clearTimeout(timer);
     };
-  }, [search, toast]);
+  }, [search, roleFilter, toast]);
 
   const refreshUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const result = await getUsers(search);
+      const result = await getUsers(search, roleFilter);
       setUsers(result.data);
     } catch (err) {
       console.error('Gagal memuat pengguna:', err);
@@ -95,7 +118,7 @@ export default function KelolaPengguna() {
     } finally {
       setLoading(false);
     }
-  }, [search, toast]);
+  }, [search, roleFilter, toast]);
 
   const openCreateModal = () => {
     setEditingUser(null);
@@ -256,21 +279,48 @@ export default function KelolaPengguna() {
       {/* Card */}
       <div className="overflow-hidden rounded-xl border border-mediva-border-soft bg-white shadow-sm">
         {/* Card Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-6 py-4">
           <SearchInput
             value={search}
             onChange={setSearch}
             placeholder="Telusuri username atau no HP"
             className="w-full sm:w-80 lg:w-1/3"
           />
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="flex items-center gap-2 rounded-lg bg-mediva-primary px-4 py-2 text-sm font-medium text-white transition hover:bg-mediva-primary/90"
-          >
-            <UserPlusIcon className="h-4 w-4" aria-hidden="true" />
-            <span>Tambah Pengguna</span>
-          </button>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Filter Role */}
+            <div className="relative">
+              <FunnelIcon
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                aria-hidden="true"
+              />
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                aria-label="Filter peran pengguna"
+                className="h-[38px] cursor-pointer appearance-none rounded-lg border border-mediva-border bg-white py-2 pl-9 pr-9 text-sm font-medium text-slate-700 shadow-sm transition-colors hover:border-mediva-primary/60 focus:border-mediva-primary focus:outline-none focus:ring-2 focus:ring-mediva-primary/20"
+              >
+                {ROLE_FILTER_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDownIcon
+                className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                aria-hidden="true"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={openCreateModal}
+              className="flex h-[38px] items-center gap-2 rounded-lg bg-mediva-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-mediva-primary/90 focus:outline-none focus:ring-2 focus:ring-mediva-primary/30"
+            >
+              <UserPlusIcon className="h-4 w-4" aria-hidden="true" />
+              <span>Tambah Pengguna</span>
+            </button>
+          </div>
         </div>
 
         {/* Table */}
@@ -291,53 +341,69 @@ export default function KelolaPengguna() {
                 <TableSkeletonRows columns={6} rows={6} />
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="bg-white py-12 text-center text-gray-400">
-                    Tidak ada pengguna ditemukan.
+                  <td colSpan={6} className="bg-white py-12 text-center text-slate-500">
+                    {roleFilter === 'pembeli'
+                      ? 'Tidak ada akun Pembeli ditemukan.'
+                      : 'Tidak ada akun Pengguna Web ditemukan.'}
                   </td>
                 </tr>
               ) : (
-                users.map((user, index) => (
-                  <tr
-                    key={user.id ?? index}
-                    className={`transition ${
-                      user.is_active
-                        ? 'bg-white hover:bg-mediva-page/40'
-                        : 'bg-[#FEE2E2]/65 hover:bg-[#FEE2E2]/90'
-                    }`}
-                  >
-                    <td className="px-6 py-4 font-medium text-mediva-primary">
-                      {formatCode(user, index)}
-                    </td>
-                    <td className="px-6 py-4 font-medium text-gray-800">{user.username}</td>
-                    <td className="px-6 py-4 text-gray-700">{user.no_hp ?? '-'}</td>
-                    <td className="px-6 py-4 text-gray-700">{user.role}</td>
-                    <td className="px-6 py-4">
-                      <StatusBadge status={user.is_active ? 'Aktif' : 'Nonaktif'} />
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center justify-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(user)}
-                          title="Edit"
-                          aria-label={`Edit ${user.username}`}
-                          className="rounded-lg p-1.5 text-mediva-primary transition hover:bg-mediva-page"
+                users.map((user, index) => {
+                  const roleKey = (user.role ?? '').toLowerCase();
+                  const roleBadge = ROLE_BADGE_MAP[roleKey] ?? {
+                    label: user.role ?? '-',
+                    className: 'border-slate-200 bg-slate-50 text-slate-700',
+                  };
+
+                  return (
+                    <tr
+                      key={user.id ?? index}
+                      className={`transition ${
+                        user.is_active
+                          ? 'bg-white hover:bg-mediva-page/40'
+                          : 'bg-[#FEE2E2]/65 hover:bg-[#FEE2E2]/90'
+                      }`}
+                    >
+                      <td className="px-6 py-4 font-medium text-mediva-primary">
+                        {formatCode(user, index)}
+                      </td>
+                      <td className="px-6 py-4 font-medium text-gray-800">{user.username}</td>
+                      <td className="px-6 py-4 text-gray-700">{user.no_hp ?? '-'}</td>
+                      <td className="px-6 py-4">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${roleBadge.className}`}
                         >
-                          <PencilSquareIcon className="h-5 w-5" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => confirmDelete(user)}
-                          title="Hapus"
-                          aria-label={`Hapus ${user.username}`}
-                          className="rounded-lg p-1.5 text-red-600 transition hover:bg-red-100"
-                        >
-                          <TrashIcon className="h-5 w-5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                          {roleBadge.label}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <StatusBadge status={user.is_active ? 'Aktif' : 'Nonaktif'} />
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(user)}
+                            title="Edit"
+                            aria-label={`Edit ${user.username}`}
+                            className="rounded-lg p-1.5 text-mediva-primary transition hover:bg-mediva-page"
+                          >
+                            <PencilSquareIcon className="h-5 w-5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => confirmDelete(user)}
+                            title="Hapus"
+                            aria-label={`Hapus ${user.username}`}
+                            className="rounded-lg p-1.5 text-red-600 transition hover:bg-red-100"
+                          >
+                            <TrashIcon className="h-5 w-5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -419,7 +485,10 @@ export default function KelolaPengguna() {
                       : 'border-gray-200 focus:border-mediva-primary focus:ring-mediva-primary/30'
                   }`}
                 >
-                  {ROLE_OPTIONS.map((r) => (
+                  {(editingUser?.role?.toLowerCase() === 'pembeli'
+                    ? [...ROLE_OPTIONS, { value: 'pembeli', label: 'Pembeli' }]
+                    : ROLE_OPTIONS
+                  ).map((r) => (
                     <option key={r.value} value={r.value}>
                       {r.label}
                     </option>

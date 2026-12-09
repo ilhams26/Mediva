@@ -34,7 +34,7 @@ class UpdateUserRequest extends FormRequest
                 'regex:/^(\+62|62|0)8[1-9][0-9]{6,11}$/',
             ],
             'password'      => ['nullable', 'string', 'min:8', 'confirmed'],
-            'role'          => ['required', 'in:admin,staf'],
+            'role'          => ['required', 'in:admin,staf,pembeli'],
             'jenis_kelamin' => ['nullable', 'in:L,P'],
             'tanggal_lahir' => ['nullable', 'date', 'before:today'],
         ];
@@ -51,7 +51,7 @@ class UpdateUserRequest extends FormRequest
             'password.min'           => 'Password minimal 8 karakter.',
             'password.confirmed'     => 'Konfirmasi password tidak cocok.',
             'role.required'          => 'Role wajib dipilih.',
-            'role.in'                => 'Role hanya boleh admin atau staf.',
+            'role.in'                => 'Role hanya boleh admin, staf, atau pembeli.',
             'jenis_kelamin.in'       => 'Jenis kelamin hanya boleh L atau P.',
             'tanggal_lahir.date'     => 'Format tanggal lahir tidak valid.',
             'tanggal_lahir.before'   => 'Tanggal lahir harus sebelum hari ini.',
