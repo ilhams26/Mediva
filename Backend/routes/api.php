@@ -165,6 +165,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/{id}', [BatchController::class, 'show'])->name('batches.show');
         Route::post('/', [BatchController::class, 'store'])->name('batches.store');
         Route::put('/{id}/adjust', [BatchController::class, 'adjust'])->name('batches.adjust');
+        Route::delete('/{id}', [BatchController::class, 'destroy'])->name('batches.destroy');
     });
 
     // Stock movement history — STAF ONLY
