@@ -20,8 +20,11 @@ export const formatReceiptDateTime = (value) => {
 };
 
 export const formatReceiptMethod = (metode) => {
-  const normalized = String(metode || "").toLowerCase();
-  return normalized === "qris" ? "QRIS" : "Tunai";
+  const normalized = String(metode || "").toLowerCase().trim();
+  if (normalized === "qris") return "QRIS";
+  if (normalized === "midtrans") return "Midtrans";
+  if (!normalized || normalized === "cash" || normalized === "tunai") return "Tunai";
+  return String(metode).charAt(0).toUpperCase() + String(metode).slice(1);
 };
 
 const escapeHtml = (value) =>
@@ -46,12 +49,19 @@ export const buildThermalReceiptHtml = (transaction) => {
   const metodeLabel = formatReceiptMethod(
     transaction?.metodePembayaran ?? transaction?.metode
   );
-  const isCash = metodeLabel.toLowerCase() !== "qris";
+  const isCash = metodeLabel.toLowerCase() === "tunai";
   const orderCode = transaction?.orderCode ?? transaction?.code ?? "-";
   const waktu = formatReceiptDateTime(transaction?.tanggal ?? transaction?.createdAt);
+  const isMobile = String(transaction?.orderSource ?? "").toLowerCase() === "mobile";
   const kasir = transaction?.kasir ?? transaction?.cashierName ?? "Kasir";
+  const pembeli = transaction?.pembeli ?? "-";
   const uangDiterima = transaction?.uangDiterima ?? transaction?.received;
   const kembalian = transaction?.kembalian ?? transaction?.change;
+  const hasCashBreakdown =
+    isCash &&
+    uangDiterima !== undefined &&
+    uangDiterima !== null &&
+    uangDiterima !== "";
 
   const itemsHtml = items
     .map((item) => {
@@ -71,7 +81,7 @@ export const buildThermalReceiptHtml = (transaction) => {
     })
     .join("");
 
-  const cashRowsHtml = isCash
+  const cashRowsHtml = hasCashBreakdown
     ? `
       <div class="row">
         <span>Bayar</span>
@@ -83,6 +93,24 @@ export const buildThermalReceiptHtml = (transaction) => {
       </div>
     `
     : "";
+
+  const actorRowHtml = isMobile
+    ? `
+      <div class="row">
+        <span>Sumber</span>
+        <span>Aplikasi Mobile</span>
+      </div>
+      <div class="row">
+        <span>Pembeli</span>
+        <span>${escapeHtml(pembeli)}</span>
+      </div>
+    `
+    : `
+      <div class="row">
+        <span>Kasir</span>
+        <span>${escapeHtml(kasir)}</span>
+      </div>
+    `;
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -232,10 +260,7 @@ export const buildThermalReceiptHtml = (transaction) => {
         <span>Waktu</span>
         <span>${escapeHtml(waktu)}</span>
       </div>
-      <div class="row">
-        <span>Kasir</span>
-        <span>${escapeHtml(kasir)}</span>
-      </div>
+      ${actorRowHtml}
       <div class="row">
         <span>Metode</span>
         <span>${escapeHtml(metodeLabel)}</span>
