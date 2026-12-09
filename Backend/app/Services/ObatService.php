@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Models\Batch;
 use App\Models\Obat;
+use App\Models\OrderItem;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class ObatService
 {
@@ -238,18 +240,36 @@ class ObatService
     }
 
     /**
-     * Hapus obat = nonaktifkan (is_active = false), BUKAN hard delete.
+     * Hapus data obat secara permanen (hard delete).
+     * Ditolak dengan pesan jelas jika obat sudah tercatat di riwayat transaksi (order_items).
+     *
+     * @return array{deleted: bool, foto: ?string}|null
      */
-    public function deleteObat(int $id): bool
+    public function deleteObat(int $id): ?array
     {
         $obat = Obat::find($id);
 
         if (!$obat) {
-            return false;
+            return null;
         }
 
-        $obat->update(['is_active' => false]);
+        if (OrderItem::where('obat_id', $obat->id)->exists()) {
+            throw ValidationException::withMessages([
+                'obat' => [
+                    'Obat tidak dapat dihapus permanen karena sudah tercatat dalam riwayat transaksi pesanan. Silakan nonaktifkan obat melalui menu Edit Obat.',
+                ],
+            ]);
+        }
 
-        return true;
+        $foto = $obat->foto;
+
+        DB::transaction(function () use ($obat): void {
+            $obat->delete();
+        });
+
+        return [
+            'deleted' => true,
+            'foto' => $foto,
+        ];
     }
 }

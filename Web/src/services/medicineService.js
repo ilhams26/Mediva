@@ -125,7 +125,7 @@ export const updateObat = async (id, data) => {
 };
 
 /**
- * Soft delete obat (is_active = false): DELETE /api/obat/{id}
+ * Hapus permanen obat: DELETE /api/obat/{id}
  */
 export const deleteObat = async (id) => {
     const response = await api.delete(`/obat/${id}`);

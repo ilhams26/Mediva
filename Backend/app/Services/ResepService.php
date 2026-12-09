@@ -6,6 +6,7 @@ use App\Models\Resep;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class ResepService
 {
@@ -51,8 +52,16 @@ class ResepService
         DB::beginTransaction();
 
         try {
-            if (isset($data['order_id'])) {
-                Order::findOrFail($data['order_id']);
+            if (!empty($data['order_id'])) {
+                $order = Order::findOrFail($data['order_id']);
+                if (
+                    (int) $order->user_id !== (int) $data['user_id'] ||
+                    ($order->order_source ?? 'mobile') !== 'mobile'
+                ) {
+                    throw ValidationException::withMessages([
+                        'order_id' => ['Order tidak ditemukan atau tidak dapat ditautkan dengan akun Anda.'],
+                    ]);
+                }
             }
 
             $resep = Resep::create([
