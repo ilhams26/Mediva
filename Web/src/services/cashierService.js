@@ -56,5 +56,3 @@ export const createPosTransaction = async (payload) => {
         : null,
   };
 };
-
-export const createCashierTransaction = createPosTransaction;

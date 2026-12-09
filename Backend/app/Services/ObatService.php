@@ -6,9 +6,14 @@ use App\Models\Batch;
 use App\Models\Obat;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class ObatService
 {
+    public function __construct(private ?SemanticSearchService $semanticSearch = null)
+    {
+        $this->semanticSearch ??= app(SemanticSearchService::class);
+    }
     /**
      * Tambahkan subquery ringkasan stok & kedaluwarsa (< 30 hari) agar tidak terjadi N+1 query.
      */
@@ -101,11 +106,64 @@ class ObatService
     }
 
     /**
-     * Katalog publik (mobile/web pembeli): hanya obat aktif.
+     * Katalog publik (mobile/web pembeli): hanya obat aktif, mendukung hybrid semantic search
+     * (pgvector similarity + pencarian nama, deskripsi, dan kategori).
      */
     public function getCatalog(?string $search, ?int $kategoriId, ?string $jenis, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->getAllObats($search, $kategoriId, $jenis, true, $perPage);
+        $keyword = trim((string) ($search ?? ''));
+        if ($keyword === '') {
+            return $this->getAllObats(null, $kategoriId, $jenis, true, $perPage);
+        }
+
+        $semanticScores = $this->semanticSearch->searchObatIds($keyword, $kategoriId, $jenis, 50, 0.64);
+        $semanticIds = array_keys($semanticScores);
+
+        $query = $this->withStockSummary(Obat::query()->with('kategori'))
+            ->where('is_active', true);
+
+        if (!is_null($kategoriId)) {
+            $query->where('kategori_id', $kategoriId);
+        }
+
+        if (!is_null($jenis)) {
+            $query->where('jenis', $jenis);
+        }
+
+        $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
+        $pattern = '%' . $escaped . '%';
+        $prefixPattern = $escaped . '%';
+
+        $query->where(function ($q) use ($operator, $pattern, $semanticIds) {
+            $q->where('nama', $operator, $pattern)
+                ->orWhere('deskripsi', $operator, $pattern)
+                ->orWhereHas('kategori', fn ($kat) => $kat->where('nama', $operator, $pattern));
+
+            if (!empty($semanticIds)) {
+                $q->orWhereIn('obats.id', $semanticIds);
+            }
+        });
+
+        if (DB::getDriverName() === 'pgsql') {
+            $query->orderByRaw(
+                'CASE WHEN nama ILIKE ? THEN 0 WHEN nama ILIKE ? THEN 1 WHEN deskripsi ILIKE ? THEN 2 ELSE 3 END',
+                [$prefixPattern, $pattern, $pattern]
+            );
+        }
+
+        if (!empty($semanticIds)) {
+            $caseParts = [];
+            $caseBindings = [];
+            foreach (array_values($semanticIds) as $rank => $id) {
+                $caseParts[] = 'WHEN ? THEN ?';
+                $caseBindings[] = (int) $id;
+                $caseBindings[] = $rank;
+            }
+            $query->orderByRaw('CASE obats.id ' . implode(' ', $caseParts) . ' ELSE 9999 END', $caseBindings);
+        }
+
+        return $query->orderBy('nama')->paginate($perPage);
     }
 
     public function getObatById(int $id): ?Obat
@@ -115,7 +173,7 @@ class ObatService
 
     public function createObat(array $data): Obat
     {
-        return Obat::create([
+        $obat = Obat::create([
             'kategori_id' => $data['kategori_id'],
             'nama' => $data['nama'],
             'deskripsi' => $data['deskripsi'] ?? null,
@@ -125,6 +183,10 @@ class ObatService
             'foto' => $data['foto'] ?? null,
             'is_active' => $data['is_active'] ?? true,
         ]);
+
+        $this->syncEmbeddingSafely($obat);
+
+        return $obat;
     }
 
     public function updateObat(int $id, array $data): ?Obat
@@ -148,7 +210,25 @@ class ObatService
 
         $obat->save();
 
-        return $obat->fresh('kategori');
+        $fresh = $obat->fresh('kategori');
+        if ($fresh) {
+            $this->syncEmbeddingSafely($fresh);
+        }
+
+        return $fresh;
+    }
+
+    private function syncEmbeddingSafely(Obat $obat): void
+    {
+        if (!$obat->is_active || DB::getDriverName() !== 'pgsql') {
+            return;
+        }
+
+        try {
+            $this->semanticSearch->syncObatEmbedding($obat);
+        } catch (\Throwable $e) {
+            Log::warning('Auto sync embedding obat gagal: ' . $e->getMessage(), ['obat_id' => $obat->id]);
+        }
     }
 
     /**

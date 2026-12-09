@@ -50,6 +50,7 @@ trait UsesIsolatedTestDatabase
             $table->string('role')->default('pembeli');
             $table->string('jenis_kelamin', 1)->nullable();
             $table->date('tanggal_lahir')->nullable();
+            $table->text('avatar')->nullable();
             $table->string('otp', 255)->nullable();
             $table->timestamp('otp_verified_at')->nullable();
             $table->timestamp('otp_expired_at')->nullable();

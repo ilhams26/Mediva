@@ -66,6 +66,8 @@ Route::middleware('auth:sanctum')->group(function () {
     // Profile pengguna yang sedang login (pembeli / staf / admin)
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar'])->name('profile.avatar.upload');
+    Route::delete('/profile/avatar', [ProfileController::class, 'deleteAvatar'])->name('profile.avatar.delete');
 
     // Notifications (Fase 8)
     Route::prefix('notifications')->group(function () {

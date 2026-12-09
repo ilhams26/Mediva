@@ -6,7 +6,7 @@
 [![Tailwind](https://img.shields.io/badge/Tailwind%20CSS-3.4-38bdf8)](https://tailwindcss.com)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-336791)](https://postgresql.org)
 
-Platform manajemen apotek hybrid (online & offline) dengan dukungan **Mobile Order** (repository Flutter terpisah) dan **Offline POS Kasir** (Web Staf), serta arsitektur siap integrasi **Mediva AI Assistant** (Gemini API) dan **Smart Product Recommendation** (PostgreSQL + pgvector).
+Platform manajemen apotek hybrid (online & offline) dengan dukungan **Mobile Order** (repository Flutter terpisah) dan **Offline POS Kasir** (Web Staf), serta integrasi Backend **Mediva AI Assistant** (Gemini API) dan **Smart Product Recommendation** (PostgreSQL + pgvector).
 
 ## Konsep Utama
 
@@ -35,14 +35,17 @@ Mediva/
 │   ├── app/
 │   │   ├── Console/Commands/ # ReleaseExpiredStockReservationsCommand
 │   │   ├── Http/
-│   │   │   ├── Controllers/ # Auth, Batch, ForgotPassword, Health, Kasir, Kategori,
-│   │   │   │                # Obat, Orders, Payment, Resep, StockMovement, User
+│   │   │   ├── Controllers/ # AiAssistant, Auth, Batch, ForgotPassword, Health, Kasir,
+│   │   │   │                # Kategori, Notifikasi, Obat, Orders, Payment, Profile,
+│   │   │   │                # Recommendation, Resep, StockMovement, User
 │   │   │   ├── Middleware/  # RoleMiddleware
-│   │   │   ├── Requests/    # 20 Form Requests (Auth, Obat, Kategori, Batch, Order, POS, Resep, User)
-│   │   │   └── Resources/   # Batch, Obat, Order, Resep, User
+│   │   │   ├── Requests/    # 22 Form Requests (Auth, Profile, Obat, Kategori, Batch,
+│   │   │   │                # Order, POS, Resep, User, AI)
+│   │   │   └── Resources/   # Batch, Notifikasi, Obat, Order, Resep, User
 │   │   ├── Models/          # 13 Eloquent Models
-│   │   ├── Services/        # 11 Services (Auth, Fonte, Obat, Order, Otp, Payment, Resep,
-│   │   │                    # SecureImageUpload, Stock, StockReservation, User)
+│   │   ├── Services/        # 14 Services (AiAssistant, Auth, Fonte, Notifikasi, Obat, Order,
+│   │   │                    # Otp, Payment, Recommendation, Resep, SecureImageUpload,
+│   │   │                    # Stock, StockReservation, User)
 │   │   └── Traits/          # ApiResponse
 │   ├── database/
 │   │   ├── migrations/      # 19 migrations (Core tables, pgvector, RLS, OTP, stock_reservations, QRIS pending)
@@ -54,7 +57,7 @@ Mediva/
 │   ├── public/              # favicon.svg, icons.svg, logo.png
 │   ├── src/
 │   │   ├── assets/          # logo.png, logoBase64.js
-│   │   ├── components/      # 32 Reusable custom components (Heroicons React only)
+│   │   ├── components/      # 31 Reusable custom components (Heroicons React only)
 │   │   ├── config/nav.js    # Navigasi role-based (Admin & Staf)
 │   │   ├── context/         # AuthContext (sessionStorage Bearer token), ToastContext
 │   │   ├── hooks/           # useAuth, useToast, useCountUp
@@ -90,14 +93,14 @@ Mediva/
 
 | Fase | Status | Catatan |
 |---|---|---|
-| Fase 1: Foundation & Auth | DONE | Auth API (register/OTP Fonnte/login/logout/reset/change password), User Management Admin, Web Login & ProtectedRoute |
+| Fase 1: Foundation & Auth | DONE | Auth API (register/OTP Fonnte/login/logout/reset/change password), Profile API (`/api/profile`), User Management Admin, Web Login & ProtectedRoute |
 | Fase 2: Order & Prescription | DONE | Backend order, resep, FEFO reservation (15m/48j) & RBAC; Web halaman `Pesanan.jsx` (Daftar Pesanan & Validasi Resep + preview foto) |
 | Fase 3: Product Catalog | DONE | Backend CRUD Obat & Kategori + upload foto aman (`SecureImageUploadService`) + katalog publik; Web Kelola Obat, Kelola Kategori, Data Obat (Admin read-only) |
 | Fase 4: Stock & Batch Management | DONE | Backend Batch CRUD, FEFO, Stock Movement audit (Staf only); Web Kelola Stok, Tambah Batch, Adjust Stok, Riwayat Stok |
-| Fase 5: Offline POS Kasir | PARTIAL | Backend `/api/kasir/transaksi` & Web Kasir satu halaman (Tunai + QRIS Manual) siap; menunggu persetujuan jalankan migration `qris` & asset gambar QRIS resmi |
+| Fase 5: Offline POS Kasir | PARTIAL | Backend `/api/kasir/transaksi` & Web Kasir satu halaman (Tunai + QRIS Manual), legacy `Checkout.jsx` & `Cart.jsx` dihapus; menunggu persetujuan migration `qris` & asset gambar QRIS resmi |
 | Fase 6: Payment Integration (Mobile) | PARTIAL | Midtrans SDK, `PaymentService`, `PaymentController` (mobile only) siap; perlu kredensial Sandbox & uji E2E |
-| Fase 7: AI Assistant & Recommendation | NOT STARTED | Tabel `obat_embeddings` & `interaksi_penggunas` siap; service Gemini & recommendation belum dibuat |
-| Fase 8: Notifications | PARTIAL | Panel notifikasi stok di Web Dashboard Staf (`DashboardNotifications.jsx`) aktif; tabel `notifikasis` siap namun `NotificationService` & endpoint `/api/notifications/*` belum dibuat |
+| Fase 7: AI Assistant & Recommendation | PARTIAL | Backend `POST /api/ai/chat` & `GET /api/katalog/rekomendasi` + isolated feature tests selesai; menunggu konfigurasi `GEMINI_API_KEY` & seeding `obat_embeddings` |
+| Fase 8: Notifications | DONE | Backend `NotifikasiService`, `/api/notifications/*`, trigger otomatis `ResepService`/`OrderService` & panel notifikasi stok Web (`DashboardNotifications.jsx`) selesai |
 | Fase 9: Dashboard & Reports | DONE | `DashboardAdmin` & `DashboardStaf` terhubung ke real data (`GET /api/dashboard/stats`); `Laporan.jsx` (Staf: Pergerakan Stok, Admin: Penjualan Obat) + ekspor Excel & PDF |
 | Fase 10: Mobile Flutter | SEPARATE REPO | Dikembangkan di repository GitHub terpisah |
 
@@ -113,8 +116,10 @@ Lihat **[PROJECT_ROADMAP.md](./PROJECT_ROADMAP.md)** untuk rincian lengkap tiap 
 
 ## Ringkasan Endpoint API Utama
 
-- **Public:** `GET /api/health`, `GET /api/katalog/kategoris`, `GET /api/katalog/obats`, `GET /api/katalog/obats/{id}`
-- **Auth:** `POST /api/register`, `POST /api/verify-otp-register`, `POST /api/login`, `POST /api/logout`, `POST /api/forgot-password`, `POST /api/verify-otp`, `POST /api/reset-password`, `POST /api/change-password`, `GET /api/user`
+- **Public:** `GET /api/health`, `GET /api/katalog/kategoris`, `GET /api/katalog/obats`, `GET /api/katalog/obats/{id}`, `GET /api/katalog/rekomendasi`
+- **Auth & Profile:** `POST /api/register`, `POST /api/verify-otp-register`, `POST /api/login`, `POST /api/logout`, `POST /api/forgot-password`, `POST /api/verify-otp`, `POST /api/reset-password`, `POST /api/change-password`, `GET /api/user`, `GET /api/profile`, `PUT /api/profile`
+- **Notifications (`auth:sanctum`):** `GET /api/notifications`, `GET /api/notifications/unread-count`, `PATCH /api/notifications/{id}/read` (alias `PATCH /api/notifications/{id}`)
+- **AI Assistant (`auth:sanctum`, `throttle:20,1`):** `POST /api/ai/chat`
 - **Admin Only:** `GET /api/obat/count`, CRUD & toggle status `/api/users` (`PATCH /api/users/{id}/status`)
 - **Staf & Admin (Read-Only / Monitoring):** `GET /api/obat`, `GET /api/obat/{id}`, `GET /api/dashboard/stats`, `GET /api/stock/sales-report`
 - **Staf Only (Operasional):**
