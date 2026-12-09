@@ -87,4 +87,18 @@ class BatchController extends Controller
 
         return $this->success(new BatchResource($batch), 'Jumlah stok batch berhasil diubah.');
     }
+
+    /**
+     * DELETE /api/batches/{id} — Hapus batch secara permanen (staf only).
+     */
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $deleted = $this->stockService->deleteBatch($id, $request->user()?->id);
+
+        if (!$deleted) {
+            return $this->notFound('Batch tidak ditemukan.');
+        }
+
+        return $this->success(null, 'Batch berhasil dihapus.');
+    }
 }
