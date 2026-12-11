@@ -7,6 +7,7 @@ use App\Models\Obat;
 use App\Models\PergerakanStok;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * StockService — Domain manajemen stok & batch (Staf only).
@@ -119,6 +120,50 @@ class StockService
     }
 
     /**
+     * Hapus batch secara permanen.
+     * Ditolak jika batch masih direferensikan oleh stock_reservation_items.
+     */
+    public function deleteBatch(int $id, ?int $deletedBy = null): bool
+    {
+        return DB::transaction(function () use ($id, $deletedBy): bool {
+            $batch = Batch::where('id', $id)->lockForUpdate()->first();
+
+            if (!$batch) {
+                return false;
+            }
+
+            if (DB::table('stock_reservation_items')->where('batch_id', $batch->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'batch' => [
+                        'Batch tidak dapat dihapus karena terkait dengan riwayat reservasi pesanan. Anda dapat menyesuaikan stoknya menjadi 0.',
+                    ],
+                ]);
+            }
+
+            $sisa = (int) $batch->jumlah_sisa;
+            $obatId = $batch->obat_id;
+            $batchNumber = $batch->batch_number;
+
+            $batch->delete();
+
+            if ($sisa > 0) {
+                PergerakanStok::create([
+                    'obat_id' => $obatId,
+                    'batch_id' => null,
+                    'tipe' => 'keluar',
+                    'jumlah' => $sisa,
+                    'sumber' => 'hapus_batch',
+                    'referensi_id' => null,
+                    'keterangan' => "Penghapusan batch {$batchNumber} (sisa {$sisa})",
+                    'created_by' => $deletedBy,
+                ]);
+            }
+
+            return true;
+        });
+    }
+
+    /**
      * Low stock alert: obat aktif yang stok non-expired <= stok_minimum.
      *
      * @return \Illuminate\Support\Collection<int, \App\Models\Obat>
@@ -191,9 +236,14 @@ class StockService
     /**
      * Riwayat pergerakan stok beserta informasi obat & batch.
      */
-    public function getMovements(?int $obatId, ?string $tipe, int $perPage = 15): LengthAwarePaginator
-    {
-        $query = PergerakanStok::query()->with(['obat', 'batch']);
+    public function getMovements(
+        ?int $obatId,
+        ?string $tipe,
+        int $perPage = 15,
+        ?string $startDate = null,
+        ?string $endDate = null
+    ): LengthAwarePaginator {
+        $query = PergerakanStok::query()->with(['obat.batches', 'batch', 'createdBy']);
 
         if (!is_null($obatId)) {
             $query->where('obat_id', $obatId);
@@ -211,6 +261,9 @@ class StockService
             $query->whereDate('created_at', '<=', $endDate);
         }
 
-        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+        return $query
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
     }
 }

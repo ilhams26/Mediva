@@ -6,9 +6,15 @@ use App\Models\Resep;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class ResepService
 {
+    public function __construct(private ?NotifikasiService $notifikasiService = null)
+    {
+        $this->notifikasiService ??= app(NotifikasiService::class);
+    }
+
     public function getAllResep($filters = [])
     {
         $query = Resep::with(['user', 'order', 'validator']);
@@ -46,8 +52,16 @@ class ResepService
         DB::beginTransaction();
 
         try {
-            if (isset($data['order_id'])) {
-                Order::findOrFail($data['order_id']);
+            if (!empty($data['order_id'])) {
+                $order = Order::findOrFail($data['order_id']);
+                if (
+                    (int) $order->user_id !== (int) $data['user_id'] ||
+                    ($order->order_source ?? 'mobile') !== 'mobile'
+                ) {
+                    throw ValidationException::withMessages([
+                        'order_id' => ['Order tidak ditemukan atau tidak dapat ditautkan dengan akun Anda.'],
+                    ]);
+                }
             }
 
             $resep = Resep::create([
@@ -98,6 +112,9 @@ class ResepService
             ]);
 
             DB::commit();
+
+            $this->notifikasiService->notifyResepValidated($resep);
+
             return $resep->load(['user', 'order', 'validator']);
         } catch (\Exception $e) {
             DB::rollBack();

@@ -16,7 +16,7 @@ export default function TambahBatch() {
     const navigate = useNavigate();
 
     const [obats, setObats] = useState([]);
-    const [form, setForm] = useState({ obat_id: '', batch_number: '', expired_date: '', jumlah_awal: '1' });
+    const [form, setForm] = useState({ obat_id: '', batch_number: '', expired_date: '', jumlah_awal: '' });
     const [loading, setLoading] = useState(false);
     const [fieldErrors, setFieldErrors] = useState({});
 
@@ -108,7 +108,7 @@ export default function TambahBatch() {
 
                     <div>
                         <label className="mb-1 block text-xs font-medium text-gray-600">Nomor Batch <span className="text-red-500">*</span></label>
-                        <input type="text" name="batch_number" value={form.batch_number} onChange={handleChange} placeholder="Contoh: BATCH-001" className={inputClass('batch_number')} />
+                        <input type="text" name="batch_number" maxLength={100} value={form.batch_number} onChange={handleChange} placeholder="Contoh: BATCH-001" className={inputClass('batch_number')} />
                         {fieldErrors.batch_number && <p className="mt-1 text-xs text-red-600">{fieldErrors.batch_number}</p>}
                     </div>
 
@@ -116,6 +116,25 @@ export default function TambahBatch() {
                         <label className="mb-1 block text-xs font-medium text-gray-600">Tanggal Kedaluwarsa <span className="text-red-500">*</span></label>
                         <input type="date" name="expired_date" value={form.expired_date} onChange={handleChange} className={inputClass('expired_date')} />
                         {fieldErrors.expired_date && <p className="mt-1 text-xs text-red-600">{fieldErrors.expired_date}</p>}
+                    </div>
+
+                    <div>
+                        <label className="mb-1 block text-xs font-medium text-gray-600">Jumlah Stok Awal <span className="text-red-500">*</span></label>
+                        <input
+                            type="text"
+                            name="jumlah_awal"
+                            inputMode="numeric"
+                            maxLength={7}
+                            value={form.jumlah_awal}
+                            onChange={handleChange}
+                            placeholder="Contoh: 100"
+                            className={inputClass('jumlah_awal')}
+                        />
+                        {fieldErrors.jumlah_awal ? (
+                            <p className="mt-1 text-xs text-red-600">{fieldErrors.jumlah_awal}</p>
+                        ) : (
+                            <p className="mt-1 text-xs text-gray-400">Minimal 1, maksimal 1.000.000 unit.</p>
+                        )}
                     </div>
 
                     <div className="flex justify-end gap-3 md:col-span-2">

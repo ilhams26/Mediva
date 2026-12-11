@@ -1,14 +1,18 @@
 <?php
 
+use App\Http\Controllers\AiAssistantController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BatchController;
 use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\KategoriController;
 use App\Http\Controllers\KasirController;
+use App\Http\Controllers\NotifikasiController;
 use App\Http\Controllers\ObatController;
 use App\Http\Controllers\OrdersController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RecommendationController;
 use App\Http\Controllers\ResepController;
 use App\Http\Controllers\StockMovementController;
 use App\Http\Controllers\UserController;
@@ -23,6 +27,7 @@ Route::get('/health', [HealthController::class, 'check'])->name('health');
 Route::get('/katalog/kategoris', [KategoriController::class, 'index'])->name('katalog.kategoris');
 Route::get('/katalog/obats', [ObatController::class, 'catalogIndex'])->name('katalog.obats');
 Route::get('/katalog/obats/{id}', [ObatController::class, 'catalogShow'])->name('katalog.obats.show');
+Route::get('/katalog/rekomendasi', [RecommendationController::class, 'index'])->name('katalog.rekomendasi');
 
 // Authentication
 Route::post('/register', [AuthController::class, 'register'])
@@ -57,6 +62,25 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::post('/change-password', [AuthController::class, 'changePassword'])->name('change-password');
     Route::get('/user', fn (Request $request) => $request->user())->name('user');
+
+    // Profile pengguna yang sedang login (pembeli / staf / admin)
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar'])->name('profile.avatar.upload');
+    Route::delete('/profile/avatar', [ProfileController::class, 'deleteAvatar'])->name('profile.avatar.delete');
+
+    // Notifications (Fase 8)
+    Route::prefix('notifications')->group(function () {
+        Route::get('/', [NotifikasiController::class, 'index'])->name('notifications.index');
+        Route::get('/unread-count', [NotifikasiController::class, 'unreadCount'])->name('notifications.unread-count');
+        Route::patch('/{id}/read', [NotifikasiController::class, 'markAsRead'])->name('notifications.read');
+        Route::patch('/{id}', [NotifikasiController::class, 'markAsRead'])->name('notifications.mark-read');
+    });
+
+    // Mediva AI Assistant (Fase 7)
+    Route::post('/ai/chat', [AiAssistantController::class, 'chat'])
+        ->middleware('throttle:20,1')
+        ->name('ai.chat');
 
     // Dashboard (Admin & Staf)
     Route::get('/dashboard/stats', [ObatController::class, 'dashboardStats'])
@@ -141,11 +165,16 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/{id}', [BatchController::class, 'show'])->name('batches.show');
         Route::post('/', [BatchController::class, 'store'])->name('batches.store');
         Route::put('/{id}/adjust', [BatchController::class, 'adjust'])->name('batches.adjust');
+        Route::delete('/{id}', [BatchController::class, 'destroy'])->name('batches.destroy');
     });
 
     // Stock movement history — STAF ONLY
     Route::middleware('role:staf')->prefix('stock')->group(function () {
         Route::get('/movements', [StockMovementController::class, 'index'])->name('stock.movements');
+    });
+
+    // Sales report — ADMIN & STAF
+    Route::middleware('role:admin,staf')->prefix('stock')->group(function () {
         Route::get('/sales-report', [StockMovementController::class, 'salesReport'])->name('stock.sales-report');
     });
 

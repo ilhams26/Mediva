@@ -1,0 +1,312 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\InteraksiPengguna;
+use App\Models\Obat;
+use App\Models\OrderItem;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+class RecommendationService
+{
+    public function __construct(private ?StockReservationService $stockReservation = null)
+    {
+        $this->stockReservation ??= app(StockReservationService::class);
+    }
+
+    /**
+     * Hasilkan rekomendasi obat cerdas (hybrid: pgvector similarity + co-purchase + kategori + popularitas).
+     * Hanya mengembalikan obat aktif (is_active = true) dengan stok tersedia (available_stock > 0).
+     *
+     * @return array{items: Collection<int, Obat>, strategy: string}
+     */
+    public function getRecommendations(?User $user = null, int $limit = 10, ?int $contextObatId = null): array
+    {
+        $limit = max(1, min(30, $limit));
+
+        $activeObats = Obat::query()
+            ->with('kategori')
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->get();
+
+        // Filter ketat aturan bisnis: hanya is_active = true dan available_stock > 0
+        $eligible = collect();
+        foreach ($activeObats as $obat) {
+            if ($contextObatId !== null && (int) $obat->id === $contextObatId) {
+                continue;
+            }
+
+            $availableStock = $this->stockReservation->availableStock((int) $obat->id);
+            if ($availableStock <= 0) {
+                continue;
+            }
+
+            $obat->setAttribute('stok_total_agg', $availableStock);
+            $eligible->put((int) $obat->id, $obat);
+        }
+
+        if ($eligible->isEmpty()) {
+            return [
+                'items'    => collect(),
+                'strategy' => 'empty',
+            ];
+        }
+
+        $candidateIds = $eligible->keys()->all();
+        $seedIds = [];
+        $purchasedIds = [];
+        $interactionWeights = [];
+
+        if ($user !== null) {
+            $purchasedIds = OrderItem::query()
+                ->join('orders', 'order_items.order_id', '=', 'orders.id')
+                ->where('orders.user_id', $user->id)
+                ->where('orders.status', '!=', 'dibatalkan')
+                ->pluck('order_items.obat_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            $interactions = InteraksiPengguna::query()
+                ->where('user_id', $user->id)
+                ->get(['obat_id', 'event_type']);
+
+            $weightMap = [
+                'purchase'    => 3.0,
+                'add_to_cart' => 2.0,
+                'view'        => 1.0,
+            ];
+
+            foreach ($interactions as $interaction) {
+                $oid = (int) $interaction->obat_id;
+                $interactionWeights[$oid] = ($interactionWeights[$oid] ?? 0.0) + ($weightMap[$interaction->event_type] ?? 1.0);
+            }
+
+            $seedIds = array_values(array_unique(array_merge($purchasedIds, array_keys($interactionWeights))));
+        }
+
+        if ($contextObatId !== null) {
+            $seedIds = array_values(array_unique(array_merge([$contextObatId], $seedIds)));
+        }
+
+        $vectorScores = [];
+        $coPurchaseScores = [];
+        $categoryScores = [];
+
+        if (!empty($seedIds)) {
+            $vectorScores = $this->getVectorSimilarityScores($seedIds, $candidateIds);
+            $coPurchaseScores = $this->getCoPurchaseScores($seedIds, $candidateIds);
+            $categoryScores = $this->getCategoryAffinityScores($seedIds, $purchasedIds, $eligible);
+        }
+
+        $popularityScores = $this->getPopularityScores($candidateIds);
+
+        $scored = [];
+        foreach ($candidateIds as $id) {
+            $vector = (float) ($vectorScores[$id] ?? 0.0);
+            $coPurchase = (float) ($coPurchaseScores[$id] ?? 0.0);
+            $category = (float) ($categoryScores[$id] ?? 0.0);
+            $popularity = (float) ($popularityScores[$id] ?? 0.0);
+            $interactionBoost = isset($interactionWeights[$id]) && !in_array($id, $purchasedIds, true)
+                ? min(1.5, $interactionWeights[$id] * 0.25)
+                : 0.0;
+
+            $scored[$id] = ($vector * 5.0)
+                + ($coPurchase * 3.0)
+                + ($category * 2.0)
+                + $interactionBoost
+                + ($popularity * 1.0);
+        }
+
+        // Urutkan skor tertinggi, tie-break deterministik berdasarkan ID menaik
+        uksort($scored, function (int $a, int $b) use ($scored): int {
+            if ($scored[$b] === $scored[$a]) {
+                return $a <=> $b;
+            }
+
+            return $scored[$b] <=> $scored[$a];
+        });
+
+        $selectedIds = array_slice(array_keys($scored), 0, $limit);
+        $items = collect($selectedIds)->map(fn (int $id) => $eligible->get($id))->filter()->values();
+
+        $strategy = 'popularity_fallback';
+        if (!empty($vectorScores)) {
+            $strategy = 'hybrid_pgvector';
+        } elseif (!empty($seedIds) && (!empty($coPurchaseScores) || !empty($categoryScores))) {
+            $strategy = $user !== null ? 'personalized_relational' : 'related_product';
+        }
+
+        return [
+            'items'    => $items,
+            'strategy' => $strategy,
+        ];
+    }
+
+    /**
+     * Hitung kemiripan semantik via pgvector (khusus PostgreSQL jika tabel obat_embeddings terisi).
+     * Mengembalikan array kosong secara aman pada SQLite atau jika embedding belum tersedia.
+     *
+     * @param  array<int>  $seedIds
+     * @param  array<int>  $candidateIds
+     * @return array<int, float>
+     */
+    private function getVectorSimilarityScores(array $seedIds, array $candidateIds): array
+    {
+        if (DB::getDriverName() !== 'pgsql' || empty($seedIds) || empty($candidateIds)) {
+            return [];
+        }
+
+        try {
+            $seedPlaceholders = implode(',', array_fill(0, count($seedIds), '?'));
+            $candPlaceholders = implode(',', array_fill(0, count($candidateIds), '?'));
+
+            $sql = "
+                SELECT
+                    target.obat_id,
+                    MAX(1 - (target.embedding <=> seed.embedding)) AS similarity
+                FROM obat_embeddings AS target
+                JOIN obat_embeddings AS seed
+                    ON seed.obat_id IN ({$seedPlaceholders})
+                WHERE target.obat_id IN ({$candPlaceholders})
+                    AND target.embedding IS NOT NULL
+                    AND seed.embedding IS NOT NULL
+                GROUP BY target.obat_id
+            ";
+
+            $rows = DB::select($sql, array_merge($seedIds, $candidateIds));
+            $scores = [];
+
+            foreach ($rows as $row) {
+                $scores[(int) $row->obat_id] = max(0.0, (float) $row->similarity);
+            }
+
+            return $scores;
+        } catch (\Throwable $e) {
+            Log::info('pgvector similarity skipped, falling back to relational signals: ' . $e->getMessage());
+
+            return [];
+        }
+    }
+
+    /**
+     * Hitung skor co-purchase (obat lain yang sering dibeli bersama produk seed dalam order yang sama).
+     *
+     * @param  array<int>  $seedIds
+     * @param  array<int>  $candidateIds
+     * @return array<int, float>
+     */
+    private function getCoPurchaseScores(array $seedIds, array $candidateIds): array
+    {
+        $orderIds = OrderItem::query()
+            ->join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->whereIn('order_items.obat_id', $seedIds)
+            ->where('orders.status', '!=', 'dibatalkan')
+            ->pluck('order_items.order_id')
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($orderIds)) {
+            return [];
+        }
+
+        $rows = OrderItem::query()
+            ->whereIn('order_id', $orderIds)
+            ->whereIn('obat_id', $candidateIds)
+            ->whereNotIn('obat_id', $seedIds)
+            ->selectRaw('obat_id, COUNT(DISTINCT order_id) as pair_count')
+            ->groupBy('obat_id')
+            ->pluck('pair_count', 'obat_id');
+
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $max = max(1, (int) $rows->max());
+        $scores = [];
+        foreach ($rows as $obatId => $count) {
+            $scores[(int) $obatId] = ((float) $count) / $max;
+        }
+
+        return $scores;
+    }
+
+    /**
+     * Hitung afinitas kategori berdasarkan kategori produk yang pernah dibeli/dilihat/dilihat konteksnya.
+     *
+     * @param  array<int>  $seedIds
+     * @param  array<int>  $purchasedIds
+     * @param  Collection<int, Obat>  $eligible
+     * @return array<int, float>
+     */
+    private function getCategoryAffinityScores(array $seedIds, array $purchasedIds, Collection $eligible): array
+    {
+        $seedKategoriIds = Obat::query()
+            ->whereIn('id', $seedIds)
+            ->pluck('kategori_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($seedKategoriIds)) {
+            return [];
+        }
+
+        $scores = [];
+        foreach ($eligible as $obatId => $obat) {
+            if (in_array((int) $obat->kategori_id, $seedKategoriIds, true)) {
+                // Beri bobot sedikit lebih tinggi pada obat sekategori yang belum pernah dibeli user
+                $scores[$obatId] = in_array($obatId, $purchasedIds, true) ? 0.6 : 1.0;
+            }
+        }
+
+        return $scores;
+    }
+
+    /**
+     * Hitung skor popularitas global dari total pembelian dan interaksi pengguna.
+     *
+     * @param  array<int>  $candidateIds
+     * @return array<int, float>
+     */
+    private function getPopularityScores(array $candidateIds): array
+    {
+        $sold = OrderItem::query()
+            ->join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->whereIn('order_items.obat_id', $candidateIds)
+            ->where('orders.status', '!=', 'dibatalkan')
+            ->selectRaw('order_items.obat_id, SUM(order_items.qty) as total_qty')
+            ->groupBy('order_items.obat_id')
+            ->pluck('total_qty', 'obat_id');
+
+        $interacted = InteraksiPengguna::query()
+            ->whereIn('obat_id', $candidateIds)
+            ->selectRaw('obat_id, COUNT(*) as total_events')
+            ->groupBy('obat_id')
+            ->pluck('total_events', 'obat_id');
+
+        $raw = [];
+        foreach ($candidateIds as $id) {
+            $raw[$id] = ((float) ($sold[$id] ?? 0)) + (((float) ($interacted[$id] ?? 0)) * 0.25);
+        }
+
+        $max = !empty($raw) ? max($raw) : 0.0;
+        if ($max <= 0.0) {
+            return [];
+        }
+
+        $scores = [];
+        foreach ($raw as $id => $value) {
+            $scores[$id] = $value / $max;
+        }
+
+        return $scores;
+    }
+}

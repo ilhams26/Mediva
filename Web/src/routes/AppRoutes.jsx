@@ -1,28 +1,45 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
-import { AppShell } from "../layouts/AppShell";
 import { ProtectedRoute } from "./ProtectedRoute";
 import { RoleSelector } from "../pages/RoleSelector";
-import { Dashboard } from "../pages/Dashboard";
-import { KelolaObat } from "../pages/KelolaObat";
-import TambahObat from "../pages/TambahObat";
-import EditObat from "../pages/EditObat";
-import KelolaKategori from "../pages/KelolaKategori";
-import DataObat from "../pages/DataObat";
-import KelolaPengguna from "../pages/KelolaPengguna";
-import Kasir from "../pages/Kasir";
-import Pesanan from "../pages/Pesanan";
-import KelolaStok from "../pages/KelolaStok";
-import TambahBatch from "../pages/TambahBatch";
-import AdjustStok from "../pages/AdjustStok";
-import RiwayatStok from "../pages/RiwayatStok";
-import Laporan from "../pages/Laporan";
+
+const AppShell = lazy(() =>
+  import("../layouts/AppShell").then((m) => ({ default: m.AppShell }))
+);
+const Dashboard = lazy(() =>
+  import("../pages/Dashboard").then((m) => ({ default: m.Dashboard }))
+);
+const KelolaObat = lazy(() =>
+  import("../pages/KelolaObat").then((m) => ({ default: m.KelolaObat }))
+);
+const TambahObat = lazy(() => import("../pages/TambahObat"));
+const EditObat = lazy(() => import("../pages/EditObat"));
+const KelolaKategori = lazy(() => import("../pages/KelolaKategori"));
+const DataObat = lazy(() => import("../pages/DataObat"));
+const KelolaPengguna = lazy(() => import("../pages/KelolaPengguna"));
+const Kasir = lazy(() => import("../pages/Kasir"));
+const Pesanan = lazy(() => import("../pages/Pesanan"));
+const KelolaStok = lazy(() => import("../pages/KelolaStok"));
+const TambahBatch = lazy(() => import("../pages/TambahBatch"));
+const AdjustStok = lazy(() => import("../pages/AdjustStok"));
+const RiwayatStok = lazy(() => import("../pages/RiwayatStok"));
+const Laporan = lazy(() => import("../pages/Laporan"));
+
+function RouteLoader() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-mediva-page">
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-mediva-primary border-t-transparent" />
+    </div>
+  );
+}
 
 export default function AppRoutes() {
   const { isAuthenticated } = useAuth();
 
   return (
-    <Routes>
+    <Suspense fallback={<RouteLoader />}>
+      <Routes>
       <Route path="/login" element={<RoleSelector />} />
 
       <Route
@@ -266,6 +283,7 @@ export default function AppRoutes() {
       />
 
       <Route path="*" element={<Navigate to="/login" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }

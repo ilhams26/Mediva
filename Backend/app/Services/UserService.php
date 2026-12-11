@@ -10,23 +10,32 @@ use Illuminate\Support\Facades\Hash;
 class UserService
 {
     /**
-     * Ambil semua user (admin + staf saja), support search case-insensitive pada username & no_hp, paginate 10.
+     * Ambil daftar user dengan filter role (web = admin & staf, pembeli, admin, staf, atau all),
+     * support search case-insensitive pada username & no_hp.
      */
-    public function getAllUsers(?string $search = null): LengthAwarePaginator
+    public function getAllUsers(?string $search = null, ?string $role = 'web', int $perPage = 10): LengthAwarePaginator
     {
         $keyword = trim((string) ($search ?? ''));
+        $roleFilter = strtolower(trim((string) ($role ?? 'web')));
         $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
         $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
         $pattern = '%' . $escaped . '%';
 
-        return User::query()
-            ->whereIn('role', ['admin', 'staf'])
+        $query = User::query();
+
+        if ($roleFilter === 'pembeli' || $roleFilter === 'admin' || $roleFilter === 'staf') {
+            $query->where('role', $roleFilter);
+        } elseif ($roleFilter !== 'all') {
+            $query->whereIn('role', ['admin', 'staf']);
+        }
+
+        return $query
             ->when($keyword !== '', fn ($q) => $q->where(function ($sub) use ($operator, $pattern) {
                 $sub->where('username', $operator, $pattern)
                     ->orWhere('no_hp', $operator, $pattern);
             }))
             ->orderBy('created_at', 'desc')
-            ->paginate(10);
+            ->paginate($perPage);
     }
 
     /**
@@ -104,5 +113,59 @@ class UserService
         $user->save();
 
         return $user;
+    }
+
+    /**
+     * Perbarui profil milik pengguna yang sedang login (tanpa mengubah role atau is_active).
+     */
+    public function updateProfile(User $user, array $data): User
+    {
+        $user->username = $data['username'];
+
+        if (array_key_exists('tanggal_lahir', $data)) {
+            $user->tanggal_lahir = $data['tanggal_lahir'];
+        }
+
+        if (array_key_exists('jenis_kelamin', $data)) {
+            $user->jenis_kelamin = $data['jenis_kelamin'];
+        }
+
+        $user->save();
+
+        return $user->fresh();
+    }
+
+    /**
+     * Perbarui foto avatar milik pengguna yang sedang login dan hapus file avatar lama.
+     */
+    public function updateAvatar(User $user, string $storedPath, SecureImageUploadService $imageUploadService): User
+    {
+        $oldAvatar = $user->avatar;
+
+        $user->avatar = $storedPath;
+        $user->save();
+
+        if ($oldAvatar && $oldAvatar !== $storedPath) {
+            $imageUploadService->deleteStoredImage($oldAvatar);
+        }
+
+        return $user->fresh();
+    }
+
+    /**
+     * Hapus foto avatar milik pengguna yang sedang login.
+     */
+    public function removeAvatar(User $user, SecureImageUploadService $imageUploadService): User
+    {
+        $oldAvatar = $user->avatar;
+
+        $user->avatar = null;
+        $user->save();
+
+        if ($oldAvatar) {
+            $imageUploadService->deleteStoredImage($oldAvatar);
+        }
+
+        return $user->fresh();
     }
 }

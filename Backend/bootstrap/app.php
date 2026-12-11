@@ -6,12 +6,14 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -142,14 +144,46 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
+        // Render Throttle / TooManyRequests -> 429 JSON Bahasa Indonesia (pertahankan header Retry-After)
+        $exceptions->render(function (ThrottleRequestsException|TooManyRequestsHttpException $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Terlalu banyak percobaan. Silakan coba lagi nanti.',
+                ], 429, $e->getHeaders());
+            }
+        });
+
         // Fallback aman untuk exception tak terduga lainnya di API (cegah kebocoran stack trace/host)
         $exceptions->render(function (\Throwable $e, Request $request) {
             if ($request->is('api/*') || $request->expectsJson()) {
                 if ($e instanceof HttpExceptionInterface) {
+                    $status = $e->getStatusCode();
+                    $rawMessage = trim((string) $e->getMessage());
+                    $lower = strtolower($rawMessage);
+
+                    $localizedMessage = match (true) {
+                        $status === 429 || str_contains($lower, 'too many attempts') || str_contains($lower, 'too many requests')
+                            => 'Terlalu banyak percobaan. Silakan coba lagi nanti.',
+                        $status === 401 || str_contains($lower, 'unauthenticated')
+                            => 'Tidak terautentikasi. Silakan masuk terlebih dahulu.',
+                        $status === 403 || str_contains($lower, 'forbidden') || str_contains($lower, 'unauthorized')
+                            => 'Anda tidak memiliki akses untuk melakukan tindakan ini.',
+                        $status === 404 || $lower === 'not found'
+                            => 'Data atau endpoint tidak ditemukan.',
+                        $status === 405 || str_contains($lower, 'method not allowed')
+                            => 'Metode permintaan tidak diizinkan untuk endpoint ini.',
+                        $status === 503 || str_contains($lower, 'service unavailable')
+                            => 'Layanan sedang tidak tersedia. Silakan coba beberapa saat lagi.',
+                        $rawMessage === '' || $lower === 'server error' || $lower === 'internal server error'
+                            => 'Permintaan tidak dapat diproses. Silakan coba lagi.',
+                        default => $rawMessage,
+                    };
+
                     return response()->json([
                         'status'  => 'error',
-                        'message' => $e->getMessage() ?: 'Permintaan tidak dapat diproses.',
-                    ], $e->getStatusCode());
+                        'message' => $localizedMessage,
+                    ], $status, $e->getHeaders());
                 }
 
                 Log::error('Unhandled API exception', [

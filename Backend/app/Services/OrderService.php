@@ -29,8 +29,11 @@ use Illuminate\Validation\ValidationException;
  */
 class OrderService
 {
-    public function __construct(private StockReservationService $stockReservation)
-    {
+    public function __construct(
+        private StockReservationService $stockReservation,
+        private ?NotifikasiService $notifikasiService = null
+    ) {
+        $this->notifikasiService ??= app(NotifikasiService::class);
     }
 
     /**
@@ -85,6 +88,7 @@ class OrderService
 
         $items = $data['items'];
         $obatsData = $this->validateAndGetObats($items);
+        $hasKeras = collect($obatsData)->contains('jenis', 'keras');
 
         // Aturan resep HANYA untuk Mobile Order — POS tidak mewajibkan upload resep
         if ($isMobile) {
@@ -101,7 +105,7 @@ class OrderService
             }
         }
 
-        return DB::transaction(function () use ($data, $items, $obatsData, $totalHarga, $isMobile, $metodePembayaran): Order {
+        return DB::transaction(function () use ($data, $items, $obatsData, $totalHarga, $isMobile, $metodePembayaran, $hasKeras): Order {
             $now = now();
 
             $order = Order::create([
@@ -129,9 +133,12 @@ class OrderService
             }
 
             if ($isMobile) {
-                // Tautkan resep milik pembeli mobile bila ada
-                if (!empty($data['resep_id'])) {
-                    $resep = Resep::find($data['resep_id']);
+                // Tautkan resep milik pembeli mobile HANYA jika order mengandung obat keras
+                if ($hasKeras && !empty($data['resep_id'])) {
+                    $resep = Resep::where('id', $data['resep_id'])
+                        ->where('user_id', $data['user_id'])
+                        ->lockForUpdate()
+                        ->first();
                     if ($resep) {
                         $resep->order_id = $order->id;
                         $resep->save();
@@ -227,6 +234,15 @@ class OrderService
                 'resep_id' => ['Resep tidak ditemukan atau tidak dapat ditautkan dengan akun pembeli ini.'],
             ]);
         }
+
+        if ($resep->order_id !== null) {
+            $linkedOrder = Order::find($resep->order_id);
+            if ($linkedOrder && $linkedOrder->status !== 'dibatalkan') {
+                throw ValidationException::withMessages([
+                    'resep_id' => ['Resep ini sudah digunakan pada pesanan lain dan tidak dapat dipakai ulang.'],
+                ]);
+            }
+        }
     }
 
     private function calculateTotal(array $obatsData, array $items): float
@@ -246,6 +262,7 @@ class OrderService
 
         $lastOrder = Order::where('order_code', 'LIKE', "{$prefix}%")
             ->orderBy('id', 'desc')
+            ->lockForUpdate()
             ->first();
 
         $sequence = ($lastOrder ? (int) substr($lastOrder->order_code, -3) : 0) + 1;
@@ -253,23 +270,22 @@ class OrderService
         return $prefix . str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
     }
 
-<<<<<<< HEAD
-    public function getAllOrders($userId = null, $status = null, int $perPage = 15, ?string $startDate = null, ?string $endDate = null)
-    {
-        $query = Order::with(['user', 'items.obat', 'reservation']);
-=======
     /**
-     * Daftar order dengan filter opsional user_id, status, order_source (mobile|pos), dan search.
+     * Daftar order dengan filter opsional user_id, status, order_source (mobile|pos), search, dan rentang tanggal.
      */
     public function getAllOrders(
         $userId = null,
         $status = null,
         int $perPage = 15,
         ?string $orderSource = null,
-        ?string $search = null
+        ?string $search = null,
+        ?string $startDate = null,
+        ?string $endDate = null
     ) {
+        // Sinkronisasi otomatis pesanan unpaid yang melewati batas waktu pembayaran
+        $this->stockReservation->releaseExpiredReservations($userId !== null ? (int) $userId : null);
+
         $query = Order::with(['user', 'createdBy', 'items.obat', 'resep', 'reservation']);
->>>>>>> 9c29be625919fa744ddc5899beb6ca668189ecfe
 
         if ($userId) {
             $query->where('user_id', $userId);
@@ -277,16 +293,14 @@ class OrderService
         if ($status) {
             $query->where('status', $status);
         }
-<<<<<<< HEAD
+        if ($orderSource && in_array($orderSource, ['mobile', 'pos'], true)) {
+            $query->where('order_source', $orderSource);
+        }
         if (!empty($startDate)) {
             $query->whereDate('created_at', '>=', $startDate);
         }
         if (!empty($endDate)) {
             $query->whereDate('created_at', '<=', $endDate);
-=======
-        if ($orderSource && in_array($orderSource, ['mobile', 'pos'], true)) {
-            $query->where('order_source', $orderSource);
->>>>>>> 9c29be625919fa744ddc5899beb6ca668189ecfe
         }
 
         $keyword = trim((string) ($search ?? ''));
@@ -315,7 +329,17 @@ class OrderService
             ]);
         }
 
+        $this->stockReservation->expireOrderIfNeeded($order);
+
         return $order;
+    }
+
+    /**
+     * Periksa & batalkan order secara otomatis bila batas waktu pembayaran sudah lewat.
+     */
+    public function expireOrderIfNeeded(Order $order): bool
+    {
+        return $this->stockReservation->expireOrderIfNeeded($order);
     }
 
     /**
@@ -331,6 +355,8 @@ class OrderService
             $order->completed_at = now();
         }
         $order->save();
+
+        $this->notifikasiService->notifyOrderStatusChanged($order);
 
         return $order->fresh(['user', 'createdBy', 'items.obat', 'resep', 'reservation']);
     }
@@ -365,7 +391,7 @@ class OrderService
      */
     public function cancelOrder(Order $order): Order
     {
-        return DB::transaction(function () use ($order): Order {
+        $cancelledOrder = DB::transaction(function () use ($order): Order {
             $locked = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
             if (!in_array($locked->status, ['diproses'], true)) {
@@ -381,5 +407,9 @@ class OrderService
 
             return $locked->fresh(['user', 'createdBy', 'items.obat', 'resep', 'reservation']);
         });
+
+        $this->notifikasiService->notifyOrderStatusChanged($cancelledOrder);
+
+        return $cancelledOrder;
     }
 }

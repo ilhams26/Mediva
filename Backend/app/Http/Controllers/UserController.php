@@ -23,12 +23,14 @@ class UserController extends Controller
     }
 
     /**
-     * GET /users - Daftar semua user (admin & staf), support search & pagination.
+     * GET /users - Daftar user dengan filter role (default: web = admin & staf, atau pembeli/all), search & pagination.
      */
     public function index(Request $request): JsonResponse
     {
-        $search = $request->query('search');
-        $users  = $this->userService->getAllUsers($search);
+        $search  = $request->query('search');
+        $role    = $request->query('role', 'web');
+        $perPage = min(100, max(1, (int) $request->query('per_page', 10)));
+        $users   = $this->userService->getAllUsers($search, $role, $perPage);
 
         return $this->success([
             'data'       => UserResource::collection($users),

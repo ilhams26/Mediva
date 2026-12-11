@@ -10,6 +10,7 @@ import { Button } from '../components/Button';
 import { DataTable } from '../components/DataTable';
 import { StatusBadge } from '../components/StatusBadge';
 import { MedicineThumbnail } from '../components/MedicineThumbnail';
+import { extractApiError } from '../utils/errorHelper';
 import { getObats, deleteObat } from '../services/medicineService';
 
 const stockStatus = (obat) => {
@@ -103,12 +104,13 @@ export function KelolaObat() {
     setDeleting(true);
     try {
       await deleteObat(deletingObat.id);
-      toast.success(`Obat ${deletingObat.nama} berhasil dinonaktifkan.`);
+      toast.success(`Obat ${deletingObat.nama} berhasil dihapus.`);
       setDeletingObat(null);
       await loadObats();
     } catch (err) {
-      console.error('Gagal menonaktifkan obat:', err);
-      toast.error('Gagal menonaktifkan obat.');
+      console.error('Gagal menghapus obat:', err);
+      const parsed = extractApiError(err, 'Gagal menghapus obat.');
+      toast.error(parsed.message);
       setDeletingObat(null);
     } finally {
       setDeleting(false);
@@ -172,10 +174,10 @@ export function KelolaObat() {
               </div>
             </div>
             <h3 className="mb-2 text-center text-base font-semibold text-gray-800">
-              Nonaktifkan Obat
+              Hapus Obat
             </h3>
             <p className="mb-6 text-center text-sm text-gray-500">
-              Yakin ingin menonaktifkan obat <strong className="text-gray-800">{deletingObat.nama}</strong>? Obat yang dinonaktifkan tidak akan tampil di katalog pembeli dan tidak dapat dibeli.
+              Yakin ingin menghapus obat <strong className="text-gray-800">{deletingObat.nama}</strong> secara permanen? Data obat beserta batch terkait akan dihapus dan tindakan ini tidak dapat dibatalkan.
             </p>
             <div className="flex justify-center gap-3">
               <button
@@ -192,7 +194,7 @@ export function KelolaObat() {
                 onClick={handleDelete}
                 className="rounded-lg bg-red-600 px-5 py-2 text-sm font-medium text-white hover:bg-red-700 transition disabled:opacity-50"
               >
-                {deleting ? 'Memproses...' : 'Ya, Nonaktifkan'}
+                {deleting ? 'Menghapus...' : 'Ya, Hapus'}
               </button>
             </div>
           </div>

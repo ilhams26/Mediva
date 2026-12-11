@@ -8,6 +8,7 @@ use App\Traits\ApiResponse;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class PaymentController extends Controller
 {
@@ -48,8 +49,18 @@ class PaymentController extends Controller
 
         try {
             $result = $this->paymentService->initiate($order);
-        } catch (\Exception) {
-            return $this->error('Gagal membuat token pembayaran Midtrans. Silakan coba lagi.', 422);
+        } catch (\Exception $e) {
+            Log::warning('Midtrans initiate failed', [
+                'order_id' => $order->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            $msg = str_contains(strtolower($e->getMessage()), 'kedaluwarsa') ||
+                str_contains(strtolower($e->getMessage()), 'dibatalkan')
+                ? $e->getMessage()
+                : 'Gagal membuat token pembayaran Midtrans. Silakan coba lagi.';
+
+            return $this->error($msg, 422);
         }
 
         return $this->success($result, 'Token pembayaran Midtrans berhasil dibuat.');
