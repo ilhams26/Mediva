@@ -4,6 +4,11 @@
 .kiro/
 .aider-desk/
 .agents/
+.agent/
+.claude/
+.hermes/
+.impeccable/
+.opencode/
 .cache/
 .postman.json
 Pengerjaan/
