@@ -12,6 +12,11 @@
 .cache/
 .postman.json
 
+# File .md
+agent.md
+design.md
+PROJECT_ROADMAP.md
+workflow.md
 
 # Node.js dependencies
 **/node_modules/
