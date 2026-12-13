@@ -33,20 +33,29 @@ class RecommendationService
             ->orderBy('id')
             ->get();
 
-        // Filter ketat aturan bisnis: hanya is_active = true dan available_stock > 0
+        // Filter ketat aturan bisnis: hanya is_active = true dan available_stock > 0 (dihitung secara batch)
+        $candidateObatIds = $activeObats
+            ->filter(fn (Obat $obat): bool => $contextObatId === null || (int) $obat->id !== $contextObatId)
+            ->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        $stockMap = $this->stockReservation->availableStockForObatIds($candidateObatIds);
+
         $eligible = collect();
         foreach ($activeObats as $obat) {
-            if ($contextObatId !== null && (int) $obat->id === $contextObatId) {
+            $obatId = (int) $obat->id;
+            if ($contextObatId !== null && $obatId === $contextObatId) {
                 continue;
             }
 
-            $availableStock = $this->stockReservation->availableStock((int) $obat->id);
+            $availableStock = (int) ($stockMap[$obatId] ?? 0);
             if ($availableStock <= 0) {
                 continue;
             }
 
             $obat->setAttribute('stok_total_agg', $availableStock);
-            $eligible->put((int) $obat->id, $obat);
+            $eligible->put($obatId, $obat);
         }
 
         if ($eligible->isEmpty()) {

@@ -224,15 +224,20 @@ class AiAssistantService
             $matched = $matched->concat($fallback);
         }
 
-        return $matched->map(function (Obat $obat): array {
+        $matchedObatIds = $matched->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+        $stockMap = $this->stockReservation->availableStockForObatIds($matchedObatIds);
+
+        return $matched->map(function (Obat $obat) use ($stockMap): array {
+            $obatId = (int) $obat->id;
+
             return [
-                'id'            => (int) $obat->id,
+                'id'            => $obatId,
                 'nama'          => (string) $obat->nama,
                 'kategori'      => $obat->kategori?->nama ?? 'Umum',
                 'jenis'         => (string) $obat->jenis,
                 'harga'         => (float) $obat->harga,
                 'deskripsi'     => trim((string) ($obat->deskripsi ?? '')),
-                'stok_tersedia' => $this->stockReservation->availableStock((int) $obat->id),
+                'stok_tersedia' => (int) ($stockMap[$obatId] ?? 0),
             ];
         })->values();
     }
