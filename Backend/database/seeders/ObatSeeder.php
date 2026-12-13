@@ -230,5 +230,9 @@ class ObatSeeder extends Seeder
                 );
             }
         }
+
+        $this->command?->info(
+            'Data obat selesai di-seed. Jalankan "php artisan obat:sync-embeddings" untuk menyinkronkan vector embedding.'
+        );
     }
 }

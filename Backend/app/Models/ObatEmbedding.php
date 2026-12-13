@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class ObatEmbedding extends Model
 {
+    public const VECTOR_DIMENSIONS = 768;
+
     protected $table = 'obat_embeddings';
 
     protected $fillable = [
