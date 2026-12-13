@@ -163,6 +163,11 @@ class RecommendationService
         }
 
         try {
+            $activeModel = trim((string) config('services.gemini.embedding_model', 'gemini-embedding-001'));
+            if ($activeModel === '') {
+                $activeModel = 'gemini-embedding-001';
+            }
+
             $seedPlaceholders = implode(',', array_fill(0, count($seedIds), '?'));
             $candPlaceholders = implode(',', array_fill(0, count($candidateIds), '?'));
 
@@ -176,10 +181,12 @@ class RecommendationService
                 WHERE target.obat_id IN ({$candPlaceholders})
                     AND target.embedding IS NOT NULL
                     AND seed.embedding IS NOT NULL
+                    AND target.embedding_model = ?
+                    AND seed.embedding_model = ?
                 GROUP BY target.obat_id
             ";
 
-            $rows = DB::select($sql, array_merge($seedIds, $candidateIds));
+            $rows = DB::select($sql, array_merge($seedIds, $candidateIds, [$activeModel, $activeModel]));
             $scores = [];
 
             foreach ($rows as $row) {
