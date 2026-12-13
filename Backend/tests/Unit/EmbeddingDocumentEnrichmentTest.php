@@ -35,7 +35,7 @@ class EmbeddingDocumentEnrichmentTest extends TestCase
 
     public function test_builds_structured_deterministic_document_from_actual_fields_without_fabricating_medical_data(): void
     {
-        $service = new SemanticSearchService();
+        $service = new SemanticSearchService;
 
         // 1. Obat dengan nama, kategori, jenis biasa, dan deskripsi lengkap (plus spasi/newline berlebih)
         $complete = $this->makeObatModel([

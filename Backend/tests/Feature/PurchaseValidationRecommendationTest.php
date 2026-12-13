@@ -35,7 +35,7 @@ class PurchaseValidationRecommendationTest extends TestCase
 
         Batch::create([
             'obat_id' => $obat->id,
-            'batch_number' => 'B-PV-' . $obat->id,
+            'batch_number' => 'B-PV-'.$obat->id,
             'expired_date' => now()->addMonths(6)->toDateString(),
             'jumlah_awal' => 100,
             'jumlah_sisa' => 100,
