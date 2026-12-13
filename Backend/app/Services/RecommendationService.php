@@ -71,10 +71,11 @@ class RecommendationService
         $interactionWeights = [];
 
         if ($user !== null) {
-            $purchasedIds = OrderItem::query()
-                ->join('orders', 'order_items.order_id', '=', 'orders.id')
-                ->where('orders.user_id', $user->id)
-                ->where('orders.status', '!=', 'dibatalkan')
+            $purchasedIds = $this->applyValidPurchaseFilter(
+                OrderItem::query()
+                    ->join('orders', 'order_items.order_id', '=', 'orders.id')
+                    ->where('orders.user_id', $user->id)
+            )
                 ->pluck('order_items.obat_id')
                 ->map(fn ($id) => (int) $id)
                 ->unique()
@@ -211,6 +212,17 @@ class RecommendationService
     }
 
     /**
+     * Terapkan filter standar transaksi pembelian yang valid (sudah dibayar dan tidak dibatalkan).
+     * Kompatibel untuk Mobile Order (termasuk status diproses/siap_diambil yang sudah paid) dan Offline POS.
+     */
+    private function applyValidPurchaseFilter($query, string $ordersAlias = 'orders')
+    {
+        return $query
+            ->where("{$ordersAlias}.payment_status", 'paid')
+            ->where("{$ordersAlias}.status", '!=', 'dibatalkan');
+    }
+
+    /**
      * Hitung skor co-purchase (obat lain yang sering dibeli bersama produk seed dalam order yang sama).
      *
      * @param  array<int>  $seedIds
@@ -219,10 +231,11 @@ class RecommendationService
      */
     private function getCoPurchaseScores(array $seedIds, array $candidateIds): array
     {
-        $orderIds = OrderItem::query()
-            ->join('orders', 'order_items.order_id', '=', 'orders.id')
-            ->whereIn('order_items.obat_id', $seedIds)
-            ->where('orders.status', '!=', 'dibatalkan')
+        $orderIds = $this->applyValidPurchaseFilter(
+            OrderItem::query()
+                ->join('orders', 'order_items.order_id', '=', 'orders.id')
+                ->whereIn('order_items.obat_id', $seedIds)
+        )
             ->pluck('order_items.order_id')
             ->unique()
             ->values()
@@ -294,10 +307,11 @@ class RecommendationService
      */
     private function getPopularityScores(array $candidateIds): array
     {
-        $sold = OrderItem::query()
-            ->join('orders', 'order_items.order_id', '=', 'orders.id')
-            ->whereIn('order_items.obat_id', $candidateIds)
-            ->where('orders.status', '!=', 'dibatalkan')
+        $sold = $this->applyValidPurchaseFilter(
+            OrderItem::query()
+                ->join('orders', 'order_items.order_id', '=', 'orders.id')
+                ->whereIn('order_items.obat_id', $candidateIds)
+        )
             ->selectRaw('order_items.obat_id, SUM(order_items.qty) as total_qty')
             ->groupBy('order_items.obat_id')
             ->pluck('total_qty', 'obat_id');
