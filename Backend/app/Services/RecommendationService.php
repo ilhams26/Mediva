@@ -19,54 +19,26 @@ class RecommendationService
     }
 
     /**
-     * Hasilkan rekomendasi obat cerdas (hybrid: pgvector similarity + co-purchase + kategori + popularitas).
+     * Hasilkan rekomendasi obat cerdas (hybrid: pgvector similarity + co-purchase + kategori + popularitas time-decay).
      * Hanya mengembalikan obat aktif (is_active = true) dengan stok tersedia (available_stock > 0).
      *
-     * @return array{items: Collection<int, Obat>, strategy: string}
+     * @return array{
+     *     items: Collection<int, Obat>,
+     *     strategy: string,
+     *     metrics: array{
+     *         total_active: int,
+     *         candidate_pool_raw: int,
+     *         candidate_pool_eligible: int,
+     *         returned: int,
+     *         used_candidate_pool: bool
+     *     }
+     * }
      */
     public function getRecommendations(?User $user = null, int $limit = 10, ?int $contextObatId = null): array
     {
         $limit = max(1, min(30, $limit));
 
-        $activeObats = Obat::query()
-            ->with('kategori')
-            ->where('is_active', true)
-            ->orderBy('id')
-            ->get();
-
-        // Filter ketat aturan bisnis: hanya is_active = true dan available_stock > 0 (dihitung secara batch)
-        $candidateObatIds = $activeObats
-            ->filter(fn (Obat $obat): bool => $contextObatId === null || (int) $obat->id !== $contextObatId)
-            ->pluck('id')
-            ->map(static fn ($id): int => (int) $id)
-            ->all();
-
-        $stockMap = $this->stockReservation->availableStockForObatIds($candidateObatIds);
-
-        $eligible = collect();
-        foreach ($activeObats as $obat) {
-            $obatId = (int) $obat->id;
-            if ($contextObatId !== null && $obatId === $contextObatId) {
-                continue;
-            }
-
-            $availableStock = (int) ($stockMap[$obatId] ?? 0);
-            if ($availableStock <= 0) {
-                continue;
-            }
-
-            $obat->setAttribute('stok_total_agg', $availableStock);
-            $eligible->put($obatId, $obat);
-        }
-
-        if ($eligible->isEmpty()) {
-            return [
-                'items'    => collect(),
-                'strategy' => 'empty',
-            ];
-        }
-
-        $candidateIds = $eligible->keys()->all();
+        // 1. Kumpulkan sinyal personal user & seed terlebih dahulu (ringan, tanpa memuat seluruh katalog)
         $seedIds = [];
         $purchasedIds = [];
         $interactionWeights = [];
@@ -113,6 +85,53 @@ class RecommendationService
         if ($contextObatId !== null) {
             $seedIds = array_values(array_unique(array_merge([$contextObatId], $seedIds)));
         }
+
+        // 2. Tentukan apakah katalog cukup kecil untuk full scan atau memakai multi-source candidate pool
+        $totalActive = Obat::query()->where('is_active', true)->count();
+        if ($totalActive === 0) {
+            return [
+                'items'    => collect(),
+                'strategy' => 'empty',
+                'metrics'  => [
+                    'total_active'            => 0,
+                    'candidate_pool_raw'      => 0,
+                    'candidate_pool_eligible' => 0,
+                    'returned'                => 0,
+                    'used_candidate_pool'     => false,
+                ],
+            ];
+        }
+
+        $poolThreshold = max(1, (int) config('recommendations.candidate_pool.enabled_threshold', 60));
+        $usedCandidatePool = $totalActive > $poolThreshold;
+
+        if ($usedCandidatePool) {
+            [$eligible, $rawCandidateCount] = $this->buildEligibleCandidatesFromPool(
+                $seedIds,
+                $purchasedIds,
+                $interactionWeights,
+                $contextObatId,
+                $limit
+            );
+        } else {
+            [$eligible, $rawCandidateCount] = $this->buildEligibleCandidatesFullScan($contextObatId);
+        }
+
+        if ($eligible->isEmpty()) {
+            return [
+                'items'    => collect(),
+                'strategy' => 'empty',
+                'metrics'  => [
+                    'total_active'            => $totalActive,
+                    'candidate_pool_raw'      => $rawCandidateCount,
+                    'candidate_pool_eligible' => 0,
+                    'returned'                => 0,
+                    'used_candidate_pool'     => $usedCandidatePool,
+                ],
+            ];
+        }
+
+        $candidateIds = $eligible->keys()->all();
 
         $vectorScores = [];
         $coPurchaseScores = [];
@@ -173,7 +192,348 @@ class RecommendationService
         return [
             'items'    => $items,
             'strategy' => $strategy,
+            'metrics'  => [
+                'total_active'            => $totalActive,
+                'candidate_pool_raw'      => $rawCandidateCount,
+                'candidate_pool_eligible' => $eligible->count(),
+                'returned'                => $items->count(),
+                'used_candidate_pool'     => $usedCandidatePool,
+            ],
         ];
+    }
+
+    /**
+     * Jalur katalog kecil (<= enabled_threshold): muat seluruh obat aktif dan filter stok via batch calculation.
+     *
+     * @return array{0: Collection<int, Obat>, 1: int}
+     */
+    private function buildEligibleCandidatesFullScan(?int $contextObatId): array
+    {
+        $activeObats = Obat::query()
+            ->with('kategori')
+            ->where('is_active', true)
+            ->when($contextObatId !== null, fn ($q) => $q->where('id', '!=', $contextObatId))
+            ->orderBy('id')
+            ->get();
+
+        $rawIds = $activeObats->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+        $stockMap = $this->stockReservation->availableStockForObatIds($rawIds);
+
+        $eligible = collect();
+        foreach ($activeObats as $obat) {
+            $obatId = (int) $obat->id;
+            $availableStock = (int) ($stockMap[$obatId] ?? 0);
+            if ($availableStock <= 0) {
+                continue;
+            }
+
+            $obat->setAttribute('stok_total_agg', $availableStock);
+            $eligible->put($obatId, $obat);
+        }
+
+        return [$eligible, count($rawIds)];
+    }
+
+    /**
+     * Jalur katalog berkembang (> enabled_threshold): bangun candidate pool dari gabungan sumber relevan
+     * (semantic, co-purchase, kategori, popularitas, dan interaksi/histori pengguna) tanpa memuat seluruh tabel obat.
+     *
+     * @param  array<int>  $seedIds
+     * @param  array<int>  $purchasedIds
+     * @param  array<int, float>  $interactionWeights
+     * @return array{0: Collection<int, Obat>, 1: int}
+     */
+    private function buildEligibleCandidatesFromPool(
+        array $seedIds,
+        array $purchasedIds,
+        array $interactionWeights,
+        ?int $contextObatId,
+        int $limit
+    ): array {
+        $poolCfg = config('recommendations.candidate_pool', []);
+        $semanticLimit = max(1, (int) ($poolCfg['semantic_limit'] ?? 40));
+        $coPurchaseLimit = max(1, (int) ($poolCfg['co_purchase_limit'] ?? 40));
+        $categoryLimit = max(1, (int) ($poolCfg['category_limit'] ?? 40));
+        $popularityLimit = max(1, (int) ($poolCfg['popularity_limit'] ?? 40));
+        $interactionLimit = max(1, (int) ($poolCfg['interaction_limit'] ?? 30));
+
+        $pooledIds = [];
+
+        if (!empty($seedIds)) {
+            $pooledIds = array_merge(
+                $pooledIds,
+                $this->fetchSemanticCandidateIds($seedIds, $semanticLimit),
+                $this->fetchCoPurchaseCandidateIds($seedIds, $coPurchaseLimit),
+                $this->fetchCategoryCandidateIds($seedIds, $categoryLimit)
+            );
+        }
+
+        $pooledIds = array_merge(
+            $pooledIds,
+            $this->fetchPopularityCandidateIds($popularityLimit)
+        );
+
+        if (!empty($interactionWeights)) {
+            $sortedInteractionWeights = $interactionWeights;
+            arsort($sortedInteractionWeights, SORT_NUMERIC);
+            $pooledIds = array_merge(
+                $pooledIds,
+                array_slice(array_keys($sortedInteractionWeights), 0, $interactionLimit)
+            );
+        }
+
+        if (!empty($purchasedIds)) {
+            $pooledIds = array_merge($pooledIds, array_slice($purchasedIds, 0, $interactionLimit));
+        }
+
+        $pooledIds = array_values(array_unique(array_filter(
+            array_map(static fn ($id): int => (int) $id, $pooledIds),
+            static fn (int $id): bool => $id > 0 && ($contextObatId === null || $id !== $contextObatId)
+        )));
+
+        $stockMap = !empty($pooledIds)
+            ? $this->stockReservation->availableStockForObatIds($pooledIds)
+            : [];
+
+        $eligibleIds = [];
+        foreach ($pooledIds as $id) {
+            if (($stockMap[$id] ?? 0) > 0) {
+                $eligibleIds[] = $id;
+            }
+        }
+
+        // Pengaman cold-start / ketika banyak kandidat awal stoknya nol:
+        // isi kekurangan hingga minimal `$limit` dari obat aktif yang memiliki batch belum kedaluwarsa.
+        if (count($eligibleIds) < $limit) {
+            $needed = max($limit * 3, $limit - count($eligibleIds));
+            $today = now()->toDateString();
+
+            $fillIds = Obat::query()
+                ->where('obats.is_active', true)
+                ->when($contextObatId !== null, fn ($q) => $q->where('obats.id', '!=', $contextObatId))
+                ->when(!empty($pooledIds), fn ($q) => $q->whereNotIn('obats.id', $pooledIds))
+                ->whereExists(function ($sub) use ($today): void {
+                    $sub->selectRaw('1')
+                        ->from('batches')
+                        ->whereColumn('batches.obat_id', 'obats.id')
+                        ->where('batches.expired_date', '>=', $today)
+                        ->where('batches.jumlah_sisa', '>', 0);
+                })
+                ->orderBy('obats.id')
+                ->limit($needed)
+                ->pluck('obats.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            if (!empty($fillIds)) {
+                $pooledIds = array_values(array_unique(array_merge($pooledIds, $fillIds)));
+                $fillStock = $this->stockReservation->availableStockForObatIds($fillIds);
+                foreach ($fillIds as $fid) {
+                    $stockMap[$fid] = (int) ($fillStock[$fid] ?? 0);
+                    if ($stockMap[$fid] > 0) {
+                        $eligibleIds[] = $fid;
+                    }
+                }
+            }
+        }
+
+        $eligibleIds = array_values(array_unique($eligibleIds));
+        if (empty($eligibleIds)) {
+            return [collect(), count($pooledIds)];
+        }
+
+        $obats = Obat::query()
+            ->with('kategori')
+            ->where('is_active', true)
+            ->whereIn('id', $eligibleIds)
+            ->orderBy('id')
+            ->get();
+
+        $eligible = collect();
+        foreach ($obats as $obat) {
+            $obatId = (int) $obat->id;
+            $availableStock = (int) ($stockMap[$obatId] ?? 0);
+            if ($availableStock <= 0) {
+                continue;
+            }
+
+            $obat->setAttribute('stok_total_agg', $availableStock);
+            $eligible->put($obatId, $obat);
+        }
+
+        return [$eligible, count($pooledIds)];
+    }
+
+    /**
+     * Ambil kandidat ID obat aktif terdekat secara semantik (pgvector pada PostgreSQL).
+     *
+     * @param  array<int>  $seedIds
+     * @return array<int>
+     */
+    private function fetchSemanticCandidateIds(array $seedIds, int $limit): array
+    {
+        if (DB::getDriverName() !== 'pgsql' || empty($seedIds)) {
+            return [];
+        }
+
+        try {
+            $activeModel = trim((string) config('services.gemini.embedding_model', 'gemini-embedding-001'));
+            if ($activeModel === '') {
+                $activeModel = 'gemini-embedding-001';
+            }
+
+            $seedPlaceholders = implode(',', array_fill(0, count($seedIds), '?'));
+            $sql = "
+                SELECT target.obat_id
+                FROM obat_embeddings AS target
+                INNER JOIN obats AS o ON o.id = target.obat_id
+                INNER JOIN obat_embeddings AS seed
+                    ON seed.obat_id IN ({$seedPlaceholders})
+                WHERE o.is_active = true
+                    AND target.obat_id NOT IN ({$seedPlaceholders})
+                    AND target.embedding IS NOT NULL
+                    AND seed.embedding IS NOT NULL
+                    AND target.embedding_model = ?
+                    AND seed.embedding_model = ?
+                GROUP BY target.obat_id
+                ORDER BY MAX(1 - (target.embedding <=> seed.embedding)) DESC, target.obat_id ASC
+                LIMIT ?
+            ";
+
+            $bindings = array_merge($seedIds, $seedIds, [$activeModel, $activeModel, $limit]);
+            $rows = DB::select($sql, $bindings);
+
+            return array_map(static fn ($row): int => (int) $row->obat_id, $rows);
+        } catch (\Throwable $e) {
+            Log::info('Semantic candidate pool skipped: ' . $e->getMessage());
+
+            return [];
+        }
+    }
+
+    /**
+     * Ambil kandidat ID obat aktif teratas yang sering dibeli bersama produk seed pada transaksi paid.
+     *
+     * @param  array<int>  $seedIds
+     * @return array<int>
+     */
+    private function fetchCoPurchaseCandidateIds(array $seedIds, int $limit): array
+    {
+        if (empty($seedIds)) {
+            return [];
+        }
+
+        $query = DB::table('order_items as target')
+            ->join('orders', 'target.order_id', '=', 'orders.id')
+            ->join('obats', 'target.obat_id', '=', 'obats.id')
+            ->where('obats.is_active', true)
+            ->whereNotIn('target.obat_id', $seedIds)
+            ->whereExists(function ($sub) use ($seedIds): void {
+                $sub->selectRaw('1')
+                    ->from('order_items as seed')
+                    ->whereColumn('seed.order_id', 'target.order_id')
+                    ->whereIn('seed.obat_id', $seedIds);
+            });
+
+        $this->applyValidPurchaseFilter($query, 'orders');
+
+        return $query
+            ->selectRaw('target.obat_id, COUNT(DISTINCT target.order_id) as pair_count')
+            ->groupBy('target.obat_id')
+            ->orderByDesc('pair_count')
+            ->orderBy('target.obat_id')
+            ->limit($limit)
+            ->pluck('target.obat_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+    }
+
+    /**
+     * Ambil kandidat ID obat aktif sekategori dengan produk seed yang memiliki stok batch aktif.
+     *
+     * @param  array<int>  $seedIds
+     * @return array<int>
+     */
+    private function fetchCategoryCandidateIds(array $seedIds, int $limit): array
+    {
+        if (empty($seedIds)) {
+            return [];
+        }
+
+        $seedKategoriIds = Obat::query()
+            ->whereIn('id', $seedIds)
+            ->pluck('kategori_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if (empty($seedKategoriIds)) {
+            return [];
+        }
+
+        $today = now()->toDateString();
+
+        return Obat::query()
+            ->where('obats.is_active', true)
+            ->whereIn('obats.kategori_id', $seedKategoriIds)
+            ->whereExists(function ($sub) use ($today): void {
+                $sub->selectRaw('1')
+                    ->from('batches')
+                    ->whereColumn('batches.obat_id', 'obats.id')
+                    ->where('batches.expired_date', '>=', $today)
+                    ->where('batches.jumlah_sisa', '>', 0);
+            })
+            ->orderBy('obats.id')
+            ->limit($limit)
+            ->pluck('obats.id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+    }
+
+    /**
+     * Ambil kandidat ID obat aktif populer dalam jendela waktu konfigurasi (penjualan paid & interaksi).
+     *
+     * @return array<int>
+     */
+    private function fetchPopularityCandidateIds(int $limit): array
+    {
+        $windowCutoff = $this->popularityWindowCutoff();
+        $windowCutoffStr = $windowCutoff->toDateTimeString();
+
+        $salesQuery = DB::table('order_items')
+            ->join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->join('obats', 'order_items.obat_id', '=', 'obats.id')
+            ->where('obats.is_active', true)
+            ->whereRaw('COALESCE(orders.paid_at, orders.created_at) >= ?', [$windowCutoffStr]);
+
+        $this->applyValidPurchaseFilter($salesQuery, 'orders');
+
+        $topSoldIds = $salesQuery
+            ->selectRaw('order_items.obat_id, SUM(order_items.qty) as total_qty')
+            ->groupBy('order_items.obat_id')
+            ->orderByDesc('total_qty')
+            ->orderBy('order_items.obat_id')
+            ->limit($limit)
+            ->pluck('order_items.obat_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        $topInteractedIds = DB::table('interaksi_penggunas')
+            ->join('obats', 'interaksi_penggunas.obat_id', '=', 'obats.id')
+            ->where('obats.is_active', true)
+            ->whereIn('interaksi_penggunas.event_type', ['view', 'add_to_cart'])
+            ->where('interaksi_penggunas.created_at', '>=', $windowCutoff)
+            ->selectRaw('interaksi_penggunas.obat_id, COUNT(*) as total_events')
+            ->groupBy('interaksi_penggunas.obat_id')
+            ->orderByDesc('total_events')
+            ->orderBy('interaksi_penggunas.obat_id')
+            ->limit($limit)
+            ->pluck('interaksi_penggunas.obat_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        return array_values(array_unique(array_merge($topSoldIds, $topInteractedIds)));
     }
 
     /**
