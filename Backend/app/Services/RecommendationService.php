@@ -6,6 +6,7 @@ use App\Models\InteraksiPengguna;
 use App\Models\Obat;
 use App\Models\OrderItem;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -71,6 +72,9 @@ class RecommendationService
         $interactionWeights = [];
 
         if ($user !== null) {
+            $windowCutoff = $this->popularityWindowCutoff();
+            $now = now();
+
             $purchasedIds = $this->applyValidPurchaseFilter(
                 OrderItem::query()
                     ->join('orders', 'order_items.order_id', '=', 'orders.id')
@@ -84,17 +88,23 @@ class RecommendationService
 
             $interactions = InteraksiPengguna::query()
                 ->where('user_id', $user->id)
-                ->get(['obat_id', 'event_type']);
+                ->where('created_at', '>=', $windowCutoff)
+                ->get(['obat_id', 'event_type', 'created_at']);
 
-            $weightMap = [
-                'purchase'    => 3.0,
-                'add_to_cart' => 2.0,
-                'view'        => 1.0,
-            ];
+            $weightMap = $this->interactionWeightMap();
 
             foreach ($interactions as $interaction) {
                 $oid = (int) $interaction->obat_id;
-                $interactionWeights[$oid] = ($interactionWeights[$oid] ?? 0.0) + ($weightMap[$interaction->event_type] ?? 1.0);
+                $eventType = (string) $interaction->event_type;
+
+                // Hindari double counting apabila event purchase sudah direpresentasikan pada tabel orders paid
+                if ($eventType === 'purchase' && in_array($oid, $purchasedIds, true)) {
+                    continue;
+                }
+
+                $baseWeight = (float) ($weightMap[$eventType] ?? $weightMap['view']);
+                $decay = $this->calculateTimeDecayWeight($this->ageInDays($interaction->created_at, $now));
+                $interactionWeights[$oid] = ($interactionWeights[$oid] ?? 0.0) + ($baseWeight * $decay);
             }
 
             $seedIds = array_values(array_unique(array_merge($purchasedIds, array_keys($interactionWeights))));
@@ -116,6 +126,14 @@ class RecommendationService
 
         $popularityScores = $this->getPopularityScores($candidateIds);
 
+        $weights = config('recommendations.weights', []);
+        $wVector = (float) ($weights['vector'] ?? 5.0);
+        $wCoPurchase = (float) ($weights['co_purchase'] ?? 3.0);
+        $wCategory = (float) ($weights['category'] ?? 2.0);
+        $wPopularity = (float) ($weights['popularity'] ?? 1.0);
+        $wInteractionMult = (float) ($weights['interaction_boost_multiplier'] ?? 0.25);
+        $wInteractionCap = (float) ($weights['interaction_boost_cap'] ?? 1.5);
+
         $scored = [];
         foreach ($candidateIds as $id) {
             $vector = (float) ($vectorScores[$id] ?? 0.0);
@@ -123,14 +141,14 @@ class RecommendationService
             $category = (float) ($categoryScores[$id] ?? 0.0);
             $popularity = (float) ($popularityScores[$id] ?? 0.0);
             $interactionBoost = isset($interactionWeights[$id]) && !in_array($id, $purchasedIds, true)
-                ? min(1.5, $interactionWeights[$id] * 0.25)
+                ? min($wInteractionCap, $interactionWeights[$id] * $wInteractionMult)
                 : 0.0;
 
-            $scored[$id] = ($vector * 5.0)
-                + ($coPurchase * 3.0)
-                + ($category * 2.0)
+            $scored[$id] = ($vector * $wVector)
+                + ($coPurchase * $wCoPurchase)
+                + ($category * $wCategory)
                 + $interactionBoost
-                + ($popularity * 1.0);
+                + ($popularity * $wPopularity);
         }
 
         // Urutkan skor tertinggi, tie-break deterministik berdasarkan ID menaik
@@ -300,31 +318,101 @@ class RecommendationService
     }
 
     /**
-     * Hitung skor popularitas global dari total pembelian dan interaksi pengguna.
+     * Hitung bobot time-decay eksponensial W(d) = 2^(-d / H).
+     */
+    public function calculateTimeDecayWeight(float $ageInDays, ?float $halfLifeDays = null): float
+    {
+        $halfLife = $halfLifeDays ?? (float) config('recommendations.half_life_days', 30.0);
+        if ($halfLife <= 0.0) {
+            return 1.0;
+        }
+
+        return pow(2.0, -max(0.0, $ageInDays) / $halfLife);
+    }
+
+    private function popularityWindowCutoff(): Carbon
+    {
+        $windowDays = max(1, (int) config('recommendations.popularity_window_days', 90));
+
+        return now()->subDays($windowDays);
+    }
+
+    /**
+     * @return array{view: float, add_to_cart: float, purchase: float}
+     */
+    private function interactionWeightMap(): array
+    {
+        $configured = config('recommendations.interaction_weights', []);
+
+        return [
+            'view' => (float) ($configured['view'] ?? 1.0),
+            'add_to_cart' => (float) ($configured['add_to_cart'] ?? 3.0),
+            'purchase' => (float) ($configured['purchase'] ?? 5.0),
+        ];
+    }
+
+    private function ageInDays(mixed $timestamp, Carbon $reference): float
+    {
+        if ($timestamp === null || $timestamp === '') {
+            return 0.0;
+        }
+
+        $time = $timestamp instanceof Carbon ? $timestamp : Carbon::parse((string) $timestamp);
+
+        return max(0.0, $time->diffInSeconds($reference, false) / 86400.0);
+    }
+
+    /**
+     * Hitung skor popularitas global berbasis time-decay dari transaksi paid (menggunakan paid_at)
+     * dan interaksi pengguna non-purchase (view & add_to_cart) dalam jendela waktu konfigurasi.
+     * Event `purchase` di `interaksi_penggunas` tidak ditambahkan ulang agar tidak terjadi double counting
+     * terhadap transaksi pada tabel `orders`.
      *
      * @param  array<int>  $candidateIds
      * @return array<int, float>
      */
     private function getPopularityScores(array $candidateIds): array
     {
-        $sold = $this->applyValidPurchaseFilter(
+        if (empty($candidateIds)) {
+            return [];
+        }
+
+        $now = now();
+        $windowCutoff = $this->popularityWindowCutoff();
+        $windowCutoffStr = $windowCutoff->toDateTimeString();
+        $weightMap = $this->interactionWeightMap();
+
+        $raw = array_fill_keys($candidateIds, 0.0);
+
+        // 1. Pembelian terverifikasi (paid & tidak dibatalkan) dalam jendela waktu berdasarkan paid_at
+        $purchaseRows = $this->applyValidPurchaseFilter(
             OrderItem::query()
                 ->join('orders', 'order_items.order_id', '=', 'orders.id')
                 ->whereIn('order_items.obat_id', $candidateIds)
+                ->whereRaw('COALESCE(orders.paid_at, orders.created_at) >= ?', [$windowCutoffStr])
         )
-            ->selectRaw('order_items.obat_id, SUM(order_items.qty) as total_qty')
-            ->groupBy('order_items.obat_id')
-            ->pluck('total_qty', 'obat_id');
+            ->selectRaw('order_items.obat_id, order_items.qty, COALESCE(orders.paid_at, orders.created_at) as effective_paid_at')
+            ->get();
 
-        $interacted = InteraksiPengguna::query()
+        foreach ($purchaseRows as $row) {
+            $obatId = (int) $row->obat_id;
+            $qty = max(0, (int) $row->qty);
+            $decay = $this->calculateTimeDecayWeight($this->ageInDays($row->effective_paid_at, $now));
+            $raw[$obatId] = ($raw[$obatId] ?? 0.0) + ($qty * $weightMap['purchase'] * $decay);
+        }
+
+        // 2. Interaksi view & add_to_cart dalam jendela waktu (hindari double counting purchase)
+        $interactionRows = InteraksiPengguna::query()
             ->whereIn('obat_id', $candidateIds)
-            ->selectRaw('obat_id, COUNT(*) as total_events')
-            ->groupBy('obat_id')
-            ->pluck('total_events', 'obat_id');
+            ->whereIn('event_type', ['view', 'add_to_cart'])
+            ->where('created_at', '>=', $windowCutoff)
+            ->get(['obat_id', 'event_type', 'created_at']);
 
-        $raw = [];
-        foreach ($candidateIds as $id) {
-            $raw[$id] = ((float) ($sold[$id] ?? 0)) + (((float) ($interacted[$id] ?? 0)) * 0.25);
+        foreach ($interactionRows as $interaction) {
+            $obatId = (int) $interaction->obat_id;
+            $eventWeight = (float) ($weightMap[$interaction->event_type] ?? $weightMap['view']);
+            $decay = $this->calculateTimeDecayWeight($this->ageInDays($interaction->created_at, $now));
+            $raw[$obatId] = ($raw[$obatId] ?? 0.0) + ($eventWeight * $decay);
         }
 
         $max = !empty($raw) ? max($raw) : 0.0;
@@ -334,7 +422,9 @@ class RecommendationService
 
         $scores = [];
         foreach ($raw as $id => $value) {
-            $scores[$id] = $value / $max;
+            if ($value > 0.0) {
+                $scores[$id] = $value / $max;
+            }
         }
 
         return $scores;
