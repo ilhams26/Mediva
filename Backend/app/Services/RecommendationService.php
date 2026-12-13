@@ -241,7 +241,8 @@ class RecommendationService
     }
 
     /**
-     * Hitung skor co-purchase (obat lain yang sering dibeli bersama produk seed dalam order yang sama).
+     * Hitung skor co-purchase (obat lain yang sering dibeli bersama produk seed dalam order yang sama)
+     * menggunakan satu query agregasi SQL (JOIN orders + EXISTS seed) tanpa menarik daftar order_id ke PHP.
      *
      * @param  array<int>  $seedIds
      * @param  array<int>  $candidateIds
@@ -249,35 +250,43 @@ class RecommendationService
      */
     private function getCoPurchaseScores(array $seedIds, array $candidateIds): array
     {
-        $orderIds = $this->applyValidPurchaseFilter(
-            OrderItem::query()
-                ->join('orders', 'order_items.order_id', '=', 'orders.id')
-                ->whereIn('order_items.obat_id', $seedIds)
-        )
-            ->pluck('order_items.order_id')
-            ->unique()
-            ->values()
-            ->all();
-
-        if (empty($orderIds)) {
+        if (empty($seedIds) || empty($candidateIds)) {
             return [];
         }
 
-        $rows = OrderItem::query()
-            ->whereIn('order_id', $orderIds)
-            ->whereIn('obat_id', $candidateIds)
-            ->whereNotIn('obat_id', $seedIds)
-            ->selectRaw('obat_id, COUNT(DISTINCT order_id) as pair_count')
-            ->groupBy('obat_id')
-            ->pluck('pair_count', 'obat_id');
+        $pairCounts = [];
 
-        if ($rows->isEmpty()) {
+        foreach (array_chunk($candidateIds, 500) as $candidateChunk) {
+            $query = DB::table('order_items as target')
+                ->join('orders', 'target.order_id', '=', 'orders.id')
+                ->whereIn('target.obat_id', $candidateChunk)
+                ->whereNotIn('target.obat_id', $seedIds)
+                ->whereExists(function ($sub) use ($seedIds): void {
+                    $sub->selectRaw('1')
+                        ->from('order_items as seed')
+                        ->whereColumn('seed.order_id', 'target.order_id')
+                        ->whereIn('seed.obat_id', $seedIds);
+                });
+
+            $this->applyValidPurchaseFilter($query, 'orders');
+
+            $rows = $query
+                ->selectRaw('target.obat_id, COUNT(DISTINCT target.order_id) as pair_count')
+                ->groupBy('target.obat_id')
+                ->pluck('pair_count', 'obat_id');
+
+            foreach ($rows as $obatId => $count) {
+                $pairCounts[(int) $obatId] = (int) $count;
+            }
+        }
+
+        if (empty($pairCounts)) {
             return [];
         }
 
-        $max = max(1, (int) $rows->max());
+        $max = max(1, max($pairCounts));
         $scores = [];
-        foreach ($rows as $obatId => $count) {
+        foreach ($pairCounts as $obatId => $count) {
             $scores[(int) $obatId] = ((float) $count) / $max;
         }
 
