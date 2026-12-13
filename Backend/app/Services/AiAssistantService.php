@@ -211,17 +211,11 @@ class AiAssistantService
             );
         }
 
-        if ($matched->count() < min(5, $limit)) {
-            $existingIds = $matched->pluck('id')->all();
-            $fallback = Obat::query()
-                ->with('kategori')
-                ->where('is_active', true)
-                ->when(!empty($existingIds), fn ($q) => $q->whereNotIn('id', $existingIds))
-                ->orderBy('nama')
-                ->limit($limit - $matched->count())
-                ->get();
+        // Hanya gunakan hasil relevan dari semantic search & keyword search (tanpa fallback alfabetis).
+        $matched = $matched->unique('id')->take($limit)->values();
 
-            $matched = $matched->concat($fallback);
+        if ($matched->isEmpty()) {
+            return collect();
         }
 
         $matchedObatIds = $matched->pluck('id')->map(static fn ($id): int => (int) $id)->all();
@@ -266,7 +260,7 @@ class AiAssistantService
     private function formatCatalogContext(Collection $catalogItems): string
     {
         if ($catalogItems->isEmpty()) {
-            return 'Belum ada data obat aktif yang tersedia di katalog Mediva saat ini.';
+            return 'TIDAK ADA PRODUK KATALOG YANG RELEVAN DITEMUKAN untuk pertanyaan ini. Sampaikan dengan jujur bahwa informasi produk terkait belum ditemukan di katalog Mediva dan jangan mengarang atau mengklaim ketersediaan produk apa pun.';
         }
 
         return $catalogItems->map(function (array $item): string {
@@ -296,7 +290,7 @@ GAYA JAWABAN (WAJIB RINGKAS & HEMAT TOKEN):
 BATASAN DOMAIN (WAJIB DIPATUHI):
 1. Jawab HANYA pertanyaan seputar informasi obat, penggunaan dasar produk, perbedaan dasar produk, dan edukasi kesehatan ringan.
 2. Jika di luar topik obat/kesehatan, tolak singkat (maksimal 2 kalimat) dan arahkan ke pertanyaan seputar obat Mediva.
-3. Gunakan HANYA data produk aktif pada "KATALOG OBAT AKTIF MEDIVA" di bawah sebagai sumber fakta produk (nama, harga, jenis, stok, deskripsi). JANGAN mengarang nama obat, harga, atau stok. Jika tidak ada di katalog, sampaikan jujur dengan singkat.
+3. Gunakan HANYA data produk aktif pada "KATALOG OBAT AKTIF MEDIVA" di bawah sebagai sumber fakta produk (nama, harga, jenis, stok, deskripsi). JANGAN mengarang nama obat, harga, indikasi, komposisi, efek samping, atau stok. Jika bagian katalog menyatakan tidak ada produk relevan ditemukan, sampaikan jujur bahwa produk yang dicari belum ditemukan di katalog Mediva dan jangan mengklaim produk tersebut tersedia. Bedakan informasi katalog (tetap boleh dijelaskan walau stok 0 dengan menyebut stok sedang habis) dengan rekomendasi produk yang dapat dibeli (stok > 0).
 
 ATURAN KEAMANAN MEDIS (WAJIB DIPATUHI):
 4. Anda BUKAN dokter dan BUKAN apoteker, serta tidak menggantikan konsultasi tenaga medis profesional.
