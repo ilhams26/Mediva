@@ -172,25 +172,40 @@ class SemanticSearchService
     }
 
     /**
-     * Susun teks dokumen kaya konteks yang konsisten untuk create, update, queue job, dan bulk sync.
+     * Susun teks dokumen terstruktur & deterministik untuk satu produk obat hanya dari data aktual
+     * yang tersimpan di database (nama, kategori, jenis, deskripsi) tanpa fabrikasi informasi medis.
+     * Menjadi sumber tunggal bagi create, update, SyncObatEmbeddingJob, bulk sync, dan deteksi stale.
      */
     public function buildObatDocument(Obat $obat): string
     {
         $obat->loadMissing('kategori');
-        $nama = trim((string) $obat->nama);
-        $kategori = trim((string) ($obat->kategori?->nama ?? 'Umum'));
-        if ($kategori === '') {
-            $kategori = 'Umum';
-        }
-        $jenis = $obat->jenis === 'keras' ? 'keras (wajib resep dokter)' : 'biasa (obat bebas)';
-        $deskripsi = trim((string) ($obat->deskripsi ?? ''));
 
-        return trim(implode("\n", array_filter([
-            "Nama obat: {$nama}",
-            "Kategori: {$kategori}",
-            "Jenis: {$jenis}",
-            $deskripsi !== '' ? "Kegunaan dan deskripsi: {$deskripsi}" : null,
-        ])));
+        $normalize = static function (?string $value): string {
+            $cleaned = preg_replace('/\s+/u', ' ', trim((string) ($value ?? '')));
+
+            return is_string($cleaned) ? $cleaned : '';
+        };
+
+        $nama = $normalize($obat->nama);
+        $kategori = $normalize($obat->kategori?->nama);
+        $jenis = $obat->jenis === 'keras'
+            ? 'Obat keras (wajib resep dokter)'
+            : 'Obat biasa (obat bebas)';
+        $deskripsi = $normalize($obat->deskripsi);
+
+        $lines = [];
+        if ($nama !== '') {
+            $lines[] = "Nama obat: {$nama}";
+        }
+        if ($kategori !== '') {
+            $lines[] = "Kategori: {$kategori}";
+        }
+        $lines[] = "Jenis obat: {$jenis}";
+        if ($deskripsi !== '') {
+            $lines[] = "Deskripsi: {$deskripsi}";
+        }
+
+        return implode("\n", $lines);
     }
 
     /**
