@@ -33,34 +33,76 @@ class StockReservationService
 
     /**
      * Stok tersedia = jumlah_sisa batch aktif (expired_date >= hari ini)
-     * dikurangi jumlah yang masih di-reserve (status 'reserved').
+     * dikurangi jumlah yang masih di-reserve (status 'reserved' dan belum expired).
      */
     public function availableStock(int $obatId): int
     {
-        $today = now()->toDateString();
+        return $this->availableStockForObatIds([$obatId])[$obatId] ?? 0;
+    }
 
-        $activeBatchIds = Batch::where('obat_id', $obatId)
-            ->where('expired_date', '>=', $today)
-            ->pluck('id');
+    /**
+     * Hitung stok tersedia secara batch untuk sekumpulan ID obat menggunakan agregasi SQL (GROUP BY obat_id)
+     * agar jumlah query tidak bertambah secara linear mengikuti jumlah obat.
+     *
+     * Rumus tetap identik dengan availableStock():
+     *   max(0, SUM(batch aktif belum kedaluwarsa) - SUM(item reservasi aktif belum kedaluwarsa))
+     *
+     * @param  array<int, int|string>  $obatIds
+     * @return array<int, int> Map `[obat_id => available_stock]`
+     */
+    public function availableStockForObatIds(array $obatIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map(static fn ($id): int => (int) $id, $obatIds),
+            static fn (int $id): bool => $id > 0
+        )));
 
-        if ($activeBatchIds->isEmpty()) {
-            return 0;
+        if (empty($ids)) {
+            return [];
         }
 
-        $physical = Batch::whereIn('id', $activeBatchIds)->sum('jumlah_sisa');
-
+        $today = now()->toDateString();
         $now = now();
-        $reserved = StockReservationItem::query()
-            ->join('stock_reservations', 'stock_reservation_items.reservation_id', '=', 'stock_reservations.id')
-            ->where('stock_reservations.status', 'reserved')
-            ->where(function ($q) use ($now) {
-                $q->whereNull('stock_reservations.expires_at')
-                    ->orWhere('stock_reservations.expires_at', '>', $now);
-            })
-            ->whereIn('stock_reservation_items.batch_id', $activeBatchIds)
-            ->sum('stock_reservation_items.jumlah');
+        $stockMap = array_fill_keys($ids, 0);
 
-        return max(0, (int) $physical - (int) $reserved);
+        foreach (array_chunk($ids, 500) as $chunkIds) {
+            $physicalByObat = Batch::query()
+                ->whereIn('obat_id', $chunkIds)
+                ->where('expired_date', '>=', $today)
+                ->groupBy('obat_id')
+                ->selectRaw('obat_id, COALESCE(SUM(jumlah_sisa), 0) as total_physical')
+                ->pluck('total_physical', 'obat_id');
+
+            if ($physicalByObat->isEmpty()) {
+                continue;
+            }
+
+            $obatIdsWithActiveBatches = $physicalByObat->keys()
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            $reservedByObat = StockReservationItem::query()
+                ->join('batches', 'stock_reservation_items.batch_id', '=', 'batches.id')
+                ->join('stock_reservations', 'stock_reservation_items.reservation_id', '=', 'stock_reservations.id')
+                ->whereIn('batches.obat_id', $obatIdsWithActiveBatches)
+                ->where('batches.expired_date', '>=', $today)
+                ->where('stock_reservations.status', 'reserved')
+                ->where(function ($q) use ($now) {
+                    $q->whereNull('stock_reservations.expires_at')
+                        ->orWhere('stock_reservations.expires_at', '>', $now);
+                })
+                ->groupBy('batches.obat_id')
+                ->selectRaw('batches.obat_id as obat_id, COALESCE(SUM(stock_reservation_items.jumlah), 0) as total_reserved')
+                ->pluck('total_reserved', 'obat_id');
+
+            foreach ($obatIdsWithActiveBatches as $obatId) {
+                $physical = (int) ($physicalByObat[$obatId] ?? 0);
+                $reserved = (int) ($reservedByObat[$obatId] ?? 0);
+                $stockMap[$obatId] = max(0, $physical - $reserved);
+            }
+        }
+
+        return $stockMap;
     }
 
     /**
