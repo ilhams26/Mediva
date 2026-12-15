@@ -88,6 +88,7 @@ class OrderService
 
         $items = $data['items'];
         $obatsData = $this->validateAndGetObats($items);
+        $hasKeras = collect($obatsData)->contains('jenis', 'keras');
 
         // Aturan resep HANYA untuk Mobile Order — POS tidak mewajibkan upload resep
         if ($isMobile) {
@@ -104,7 +105,7 @@ class OrderService
             }
         }
 
-        return DB::transaction(function () use ($data, $items, $obatsData, $totalHarga, $isMobile, $metodePembayaran): Order {
+        return DB::transaction(function () use ($data, $items, $obatsData, $totalHarga, $isMobile, $metodePembayaran, $hasKeras): Order {
             $now = now();
 
             $order = Order::create([
@@ -132,9 +133,12 @@ class OrderService
             }
 
             if ($isMobile) {
-                // Tautkan resep milik pembeli mobile bila ada
-                if (!empty($data['resep_id'])) {
-                    $resep = Resep::find($data['resep_id']);
+                // Tautkan resep milik pembeli mobile HANYA jika order mengandung obat keras
+                if ($hasKeras && !empty($data['resep_id'])) {
+                    $resep = Resep::where('id', $data['resep_id'])
+                        ->where('user_id', $data['user_id'])
+                        ->lockForUpdate()
+                        ->first();
                     if ($resep) {
                         $resep->order_id = $order->id;
                         $resep->save();
@@ -230,6 +234,15 @@ class OrderService
                 'resep_id' => ['Resep tidak ditemukan atau tidak dapat ditautkan dengan akun pembeli ini.'],
             ]);
         }
+
+        if ($resep->order_id !== null) {
+            $linkedOrder = Order::find($resep->order_id);
+            if ($linkedOrder && $linkedOrder->status !== 'dibatalkan') {
+                throw ValidationException::withMessages([
+                    'resep_id' => ['Resep ini sudah digunakan pada pesanan lain dan tidak dapat dipakai ulang.'],
+                ]);
+            }
+        }
     }
 
     private function calculateTotal(array $obatsData, array $items): float
@@ -249,6 +262,7 @@ class OrderService
 
         $lastOrder = Order::where('order_code', 'LIKE', "{$prefix}%")
             ->orderBy('id', 'desc')
+            ->lockForUpdate()
             ->first();
 
         $sequence = ($lastOrder ? (int) substr($lastOrder->order_code, -3) : 0) + 1;
@@ -268,6 +282,9 @@ class OrderService
         ?string $startDate = null,
         ?string $endDate = null
     ) {
+        // Sinkronisasi otomatis pesanan unpaid yang melewati batas waktu pembayaran
+        $this->stockReservation->releaseExpiredReservations($userId !== null ? (int) $userId : null);
+
         $query = Order::with(['user', 'createdBy', 'items.obat', 'resep', 'reservation']);
 
         if ($userId) {
@@ -312,10 +329,23 @@ class OrderService
             ]);
         }
 
+        $this->stockReservation->expireOrderIfNeeded($order);
+
         return $order;
     }
 
     /**
+<<<<<<< HEAD
+=======
+     * Periksa & batalkan order secara otomatis bila batas waktu pembayaran sudah lewat.
+     */
+    public function expireOrderIfNeeded(Order $order): bool
+    {
+        return $this->stockReservation->expireOrderIfNeeded($order);
+    }
+
+    /**
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
      * Update status order sesuai transisi kanonis (diproses -> siap_diambil -> selesai / dibatalkan).
      */
     public function updateOrderStatus(int $orderId, string $newStatus, int $updatedBy): Order

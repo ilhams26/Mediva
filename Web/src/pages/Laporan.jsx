@@ -120,7 +120,12 @@ export function Laporan() {
         setSummary(res.summary || null);
       } catch (err) {
         if (cancelled) return;
+<<<<<<< HEAD
         toast.error(extractApiError(err, "Gagal memuat data laporan dari server."));
+=======
+        const parsed = extractApiError(err, "Gagal memuat data laporan dari server.");
+        toast.error(parsed.message);
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
         setData([]);
         setSummary(null);
       } finally {
@@ -341,12 +346,20 @@ export function Laporan() {
               )}
             </thead>
 
+<<<<<<< HEAD
             <tbody className="divide-y divide-slate-100">
+=======
+            <tbody className="divide-y divide-blue-100/70">
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
               {loading ? (
                 <TableSkeletonRows rows={6} columns={isAdmin ? 7 : 8} />
               ) : data.length === 0 ? (
                 <tr>
+<<<<<<< HEAD
                   <td colSpan={isAdmin ? 7 : 8} className="px-6 py-12 text-center">
+=======
+                  <td colSpan={isAdmin ? 7 : 8} className="bg-white px-6 py-12 text-center">
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
                     <div className="flex flex-col items-center justify-center text-mediva-muted">
                       <DocumentTextIcon className="mb-2 h-9 w-9 text-slate-300" aria-hidden="true" />
                       <p className="text-sm font-semibold text-slate-600">
@@ -362,7 +375,11 @@ export function Laporan() {
                 data.map((row, idx) => (
                   <tr
                     key={row.id || idx}
+<<<<<<< HEAD
                     className="transition-colors hover:bg-blue-50/40"
+=======
+                    className="odd:bg-white even:bg-[#F3F8FF] transition-colors hover:bg-[#E7F1FF]/80"
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
                   >
                     <td className="px-4 py-3 text-center text-xs font-medium text-slate-500">
                       {idx + 1}
@@ -396,7 +413,11 @@ export function Laporan() {
                   return (
                     <tr
                       key={row.id || idx}
+<<<<<<< HEAD
                       className="transition-colors hover:bg-blue-50/40"
+=======
+                      className="odd:bg-white even:bg-[#F3F8FF] transition-colors hover:bg-[#E7F1FF]/80"
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
                     >
                       <td className="px-4 py-3 text-center text-xs font-medium text-slate-500">
                         {idx + 1}

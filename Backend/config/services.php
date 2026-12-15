@@ -45,6 +45,11 @@ return [
         'api_key' => env('GEMINI_API_KEY'),
         'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
         'embedding_model' => env('GEMINI_EMBEDDING_MODEL', 'gemini-embedding-001'),
+<<<<<<< HEAD
+=======
+        'sync_chunk_size' => (int) env('GEMINI_EMBEDDING_SYNC_CHUNK', 100),
+        'sync_delay_ms' => (int) env('GEMINI_EMBEDDING_SYNC_DELAY_MS', 100),
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
         'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
         'timeout' => (int) env('GEMINI_TIMEOUT', 20),
     ],

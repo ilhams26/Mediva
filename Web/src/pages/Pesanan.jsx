@@ -10,9 +10,17 @@ import {
   ExclamationTriangleIcon,
   EyeIcon,
   PhotoIcon,
+<<<<<<< HEAD
   XCircleIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
+=======
+  PrinterIcon,
+  XCircleIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline';
+import medivaLogo from '../assets/logo.png';
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../components/PageHeader';
@@ -30,6 +38,15 @@ import {
 import { getReseps, validateResep } from '../services/resepService';
 import { extractApiError } from '../utils/errorHelper';
 import { resolveStorageUrl } from '../utils/urlHelper';
+<<<<<<< HEAD
+=======
+import {
+  formatReceiptDateTime,
+  formatReceiptMethod,
+  formatReceiptRupiah,
+  printThermalReceipt,
+} from '../utils/printReceipt';
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
 
 const formatRupiah = (value) =>
   new Intl.NumberFormat('id-ID', {
@@ -74,6 +91,11 @@ export default function Pesanan() {
   const [orderPage, setOrderPage] = useState(1);
   const [orderPagination, setOrderPagination] = useState(null);
   const [detailOrder, setDetailOrder] = useState(null);
+<<<<<<< HEAD
+=======
+  const [receiptOrder, setReceiptOrder] = useState(null);
+  const [printingReceipt, setPrintingReceipt] = useState(false);
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
 
   // --- Resep State (default: belum divalidasi / menunggu_validasi) ---
   const [reseps, setReseps] = useState([]);
@@ -276,6 +298,36 @@ export default function Pesanan() {
     return 'bg-white hover:bg-mediva-page/40';
   };
 
+<<<<<<< HEAD
+=======
+  const handlePrintOrderReceipt = async (order) => {
+    if (!order || printingReceipt) return;
+    setPrintingReceipt(true);
+    try {
+      await printThermalReceipt({
+        orderCode: order.kode_order || `ORD-${order.id}`,
+        tanggal: order.created_at,
+        orderSource: order.order_source,
+        kasir: order.created_by_user?.username ?? 'Staf',
+        pembeli: order.user?.username ?? 'Pembeli',
+        metodePembayaran: order.metode_pembayaran,
+        total: Number(order.total_harga || 0),
+        items: (order.items ?? []).map((item) => ({
+          nama: item.obat?.nama ?? 'Obat',
+          qty: Number(item.qty || 0),
+          harga: Number(item.harga || 0),
+          subtotal: Number(item.subtotal ?? Number(item.qty || 0) * Number(item.harga || 0)),
+        })),
+      });
+    } catch (err) {
+      console.error('Gagal mencetak struk:', err);
+      toast.error('Gagal menyiapkan cetak struk. Silakan coba lagi.');
+    } finally {
+      setPrintingReceipt(false);
+    }
+  };
+
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
   return (
     <div className="space-y-6">
       <PageHeader title="Pesanan & Validasi Resep" role={user?.role} />
@@ -856,7 +908,19 @@ export default function Pesanan() {
               </div>
             </div>
 
+<<<<<<< HEAD
             <div className="flex justify-end border-t border-gray-100 px-6 py-3.5">
+=======
+            <div className="flex items-center justify-between gap-3 border-t border-gray-100 px-6 py-3.5">
+              <button
+                type="button"
+                onClick={() => setReceiptOrder(detailOrder)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-mediva-primary/30 bg-blue-50/70 px-3.5 py-2 text-xs font-semibold text-mediva-primary transition hover:bg-blue-100/80"
+              >
+                <DocumentTextIcon className="h-4 w-4" aria-hidden="true" />
+                <span>Riwayat Struk</span>
+              </button>
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
               <button
                 type="button"
                 onClick={() => setDetailOrder(null)}
@@ -869,6 +933,163 @@ export default function Pesanan() {
         </ModalPortal>
       )}
 
+<<<<<<< HEAD
+=======
+      {/* MODAL PREVIEW RIWAYAT STRUK DIGITAL */}
+      {receiptOrder && (
+        <ModalPortal destructive={false} onBackdropClick={() => setReceiptOrder(null)}>
+          <div className="mediva-modal-in flex max-h-[90vh] w-full max-w-sm flex-col overflow-hidden rounded-xl border border-mediva-border bg-white shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)]">
+            <div className="flex shrink-0 items-center justify-between border-b border-gray-100 px-5 py-3.5">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">Riwayat Struk Digital</h3>
+                <p className="text-[11px] text-slate-500">
+                  {receiptOrder.kode_order || `ORD-${receiptOrder.id}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceiptOrder(null)}
+                aria-label="Tutup riwayat struk"
+                className="rounded-lg p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+              >
+                <XMarkIcon className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto bg-slate-50/80 p-4">
+              <div className="mx-auto rounded-lg border border-dashed border-slate-300 bg-white px-5 py-5 font-mono text-[11.5px] leading-relaxed text-slate-800 shadow-sm">
+                <div className="text-center">
+                  <img
+                    src={medivaLogo}
+                    alt="Mediva Logo"
+                    className="mx-auto mb-1.5 h-9 w-auto object-contain"
+                  />
+                  <p className="text-[13px] font-bold tracking-wide text-slate-900">
+                    APOTEK MEDIVA
+                  </p>
+                  <p className="text-[10.5px] text-slate-500">Smart Medicine Platform</p>
+                  <p className="text-[10.5px] text-slate-500">Indramayu, Jawa Barat</p>
+                </div>
+
+                <hr className="my-3 border-0 border-t border-dashed border-slate-300" />
+
+                <div className="space-y-1 text-[11px]">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">No. Struk</span>
+                    <span className="text-right font-semibold text-slate-900">
+                      {receiptOrder.kode_order || `ORD-${receiptOrder.id}`}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Waktu</span>
+                    <span className="text-right text-slate-800">
+                      {formatReceiptDateTime(receiptOrder.created_at)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Sumber</span>
+                    <span className="text-right text-slate-800">
+                      {receiptOrder.order_source === 'mobile' ? 'Aplikasi Mobile' : 'POS Kasir'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">
+                      {receiptOrder.order_source === 'mobile' ? 'Pembeli' : 'Kasir'}
+                    </span>
+                    <span className="text-right text-slate-800">
+                      {receiptOrder.order_source === 'mobile'
+                        ? receiptOrder.user?.username ?? '-'
+                        : receiptOrder.created_by_user?.username ?? 'Staf'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Metode</span>
+                    <span className="text-right text-slate-800">
+                      {formatReceiptMethod(receiptOrder.metode_pembayaran)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Status</span>
+                    <span
+                      className={`text-right font-bold uppercase ${
+                        receiptOrder.payment_status === 'paid'
+                          ? 'text-emerald-700'
+                          : receiptOrder.status === 'dibatalkan'
+                            ? 'text-rose-600'
+                            : 'text-amber-600'
+                      }`}
+                    >
+                      {receiptOrder.status === 'dibatalkan'
+                        ? 'Dibatalkan'
+                        : receiptOrder.payment_status === 'paid'
+                          ? 'Lunas'
+                          : 'Belum Lunas'}
+                    </span>
+                  </div>
+                </div>
+
+                <hr className="my-3 border-0 border-t border-dashed border-slate-300" />
+
+                <div className="space-y-2">
+                  {(receiptOrder.items ?? []).map((item) => {
+                    const qty = Number(item.qty || 0);
+                    const harga = Number(item.harga || 0);
+                    const subtotal = Number(item.subtotal ?? qty * harga);
+                    return (
+                      <div key={item.id}>
+                        <p className="font-bold text-slate-900">{item.obat?.nama ?? 'Obat'}</p>
+                        <div className="flex justify-between gap-2 text-[11px] text-slate-600">
+                          <span>
+                            {qty} x {formatReceiptRupiah(harga)}
+                          </span>
+                          <span className="font-semibold text-slate-800">
+                            {formatReceiptRupiah(subtotal)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <hr className="my-3 border-0 border-t border-dashed border-slate-300" />
+
+                <div className="flex items-center justify-between text-[13px] font-bold text-slate-900">
+                  <span>TOTAL</span>
+                  <span>{formatReceiptRupiah(receiptOrder.total_harga)}</span>
+                </div>
+
+                <hr className="my-3 border-0 border-t border-dashed border-slate-300" />
+
+                <div className="text-center text-[10.5px] text-slate-500">
+                  <p>Terima kasih atas kunjungan</p>
+                  <p>Semoga lekas sembuh!</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-gray-100 px-5 py-3">
+              <button
+                type="button"
+                disabled={printingReceipt}
+                onClick={() => handlePrintOrderReceipt(receiptOrder)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-mediva-border bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+              >
+                <PrinterIcon className="h-4 w-4 text-mediva-primary" aria-hidden="true" />
+                <span>{printingReceipt ? 'Menyiapkan...' : 'Cetak Struk'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setReceiptOrder(null)}
+                className="rounded-lg bg-mediva-primary px-4 py-2 text-xs font-semibold text-white hover:bg-mediva-primary/90"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
       {/* MODAL PREVIEW FOTO RESEP */}
       {previewResep && (
         <ModalPortal destructive={false} onBackdropClick={() => setPreviewResep(null)}>

@@ -33,6 +33,7 @@ class StockReservationService
 
     /**
      * Stok tersedia = jumlah_sisa batch aktif (expired_date >= hari ini)
+<<<<<<< HEAD
      * dikurangi jumlah yang masih di-reserve (status 'reserved').
      */
     public function availableStock(int $obatId): int
@@ -56,6 +57,78 @@ class StockReservationService
             ->sum('stock_reservation_items.jumlah');
 
         return max(0, (int) $physical - (int) $reserved);
+=======
+     * dikurangi jumlah yang masih di-reserve (status 'reserved' dan belum expired).
+     */
+    public function availableStock(int $obatId): int
+    {
+        return $this->availableStockForObatIds([$obatId])[$obatId] ?? 0;
+    }
+
+    /**
+     * Hitung stok tersedia secara batch untuk sekumpulan ID obat menggunakan agregasi SQL (GROUP BY obat_id)
+     * agar jumlah query tidak bertambah secara linear mengikuti jumlah obat.
+     *
+     * Rumus tetap identik dengan availableStock():
+     *   max(0, SUM(batch aktif belum kedaluwarsa) - SUM(item reservasi aktif belum kedaluwarsa))
+     *
+     * @param  array<int, int|string>  $obatIds
+     * @return array<int, int> Map `[obat_id => available_stock]`
+     */
+    public function availableStockForObatIds(array $obatIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map(static fn ($id): int => (int) $id, $obatIds),
+            static fn (int $id): bool => $id > 0
+        )));
+
+        if (empty($ids)) {
+            return [];
+        }
+
+        $today = now()->toDateString();
+        $now = now();
+        $stockMap = array_fill_keys($ids, 0);
+
+        foreach (array_chunk($ids, 500) as $chunkIds) {
+            $physicalByObat = Batch::query()
+                ->whereIn('obat_id', $chunkIds)
+                ->where('expired_date', '>=', $today)
+                ->groupBy('obat_id')
+                ->selectRaw('obat_id, COALESCE(SUM(jumlah_sisa), 0) as total_physical')
+                ->pluck('total_physical', 'obat_id');
+
+            if ($physicalByObat->isEmpty()) {
+                continue;
+            }
+
+            $obatIdsWithActiveBatches = $physicalByObat->keys()
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            $reservedByObat = StockReservationItem::query()
+                ->join('batches', 'stock_reservation_items.batch_id', '=', 'batches.id')
+                ->join('stock_reservations', 'stock_reservation_items.reservation_id', '=', 'stock_reservations.id')
+                ->whereIn('batches.obat_id', $obatIdsWithActiveBatches)
+                ->where('batches.expired_date', '>=', $today)
+                ->where('stock_reservations.status', 'reserved')
+                ->where(function ($q) use ($now) {
+                    $q->whereNull('stock_reservations.expires_at')
+                        ->orWhere('stock_reservations.expires_at', '>', $now);
+                })
+                ->groupBy('batches.obat_id')
+                ->selectRaw('batches.obat_id as obat_id, COALESCE(SUM(stock_reservation_items.jumlah), 0) as total_reserved')
+                ->pluck('total_reserved', 'obat_id');
+
+            foreach ($obatIdsWithActiveBatches as $obatId) {
+                $physical = (int) ($physicalByObat[$obatId] ?? 0);
+                $reserved = (int) ($reservedByObat[$obatId] ?? 0);
+                $stockMap[$obatId] = max(0, $physical - $reserved);
+            }
+        }
+
+        return $stockMap;
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
     }
 
     /**
@@ -179,6 +252,23 @@ class StockReservationService
                 ]);
             }
 
+<<<<<<< HEAD
+=======
+            if ($reservation->expires_at && $reservation->expires_at->lte(now())) {
+                $reservation->status = 'expired';
+                $reservation->save();
+
+                if ($order->status === 'diproses' && $order->payment_status === 'unpaid') {
+                    $order->status = 'dibatalkan';
+                    $order->save();
+                }
+
+                throw ValidationException::withMessages([
+                    'order_id' => ['Batas waktu pembayaran pesanan telah kedaluwarsa dan pesanan dibatalkan.'],
+                ]);
+            }
+
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
             $reservationItems = $reservation->items()->get();
             foreach ($reservationItems as $item) {
                 $batch = Batch::where('id', $item->batch_id)->lockForUpdate()->first();
@@ -232,6 +322,7 @@ class StockReservationService
     }
 
     /**
+<<<<<<< HEAD
      * Proses semua reservasi Mobile Order yang sudah melewati expires_at.
      *
      * @return int jumlah reservasi yang ditandai expired
@@ -246,14 +337,177 @@ class StockReservationService
                 ->where('expires_at', '<', $now)
                 ->lockForUpdate()
                 ->get();
+=======
+     * Proses semua reservasi Mobile Order yang sudah melewati expires_at
+     * sekaligus membatalkan pesanan unpaid yang kedaluwarsa secara idempotent.
+     *
+     * @return int jumlah reservasi/pesanan kedaluwarsa yang diproses
+     */
+    public function releaseExpiredReservations(?int $userId = null): int
+    {
+        $now = now();
+        $cancelledOrders = [];
+
+        $processedCount = DB::transaction(function () use ($now, $userId, &$cancelledOrders): int {
+            $expiredQuery = StockReservation::with('order')
+                ->where('status', 'reserved')
+                ->whereNotNull('expires_at')
+                ->where('expires_at', '<=', $now);
+
+            if ($userId !== null) {
+                $expiredQuery->whereHas('order', fn ($q) => $q->where('user_id', $userId));
+            }
+
+            $expired = $expiredQuery->lockForUpdate()->get();
+            $count = 0;
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
 
             foreach ($expired as $reservation) {
                 $reservation->status = 'expired';
                 $reservation->save();
+<<<<<<< HEAD
             }
 
             return $expired->count();
         });
+=======
+                $count++;
+
+                $order = $reservation->order;
+                if (
+                    $order &&
+                    $order->order_source === 'mobile' &&
+                    $order->status === 'diproses' &&
+                    $order->payment_status === 'unpaid'
+                ) {
+                    $order->status = 'dibatalkan';
+                    $order->save();
+                    $cancelledOrders[$order->id] = $order;
+                }
+            }
+
+            // Rekonsiliasi pesanan mobile unpaid yang reservasinya sudah berstatus 'expired'
+            // atau melewati durasi pembayaran namun status order masih 'diproses'.
+            $midtransCutoff = $now->copy()->subSeconds(self::DURASI_MIDTRANS_DETIK);
+            $cashCutoff = $now->copy()->subSeconds(self::DURASI_TUNAI_DETIK);
+
+            $staleOrdersQuery = Order::where('order_source', 'mobile')
+                ->where('status', 'diproses')
+                ->where('payment_status', 'unpaid')
+                ->when($userId !== null, fn ($q) => $q->where('user_id', $userId))
+                ->where(function ($q) use ($midtransCutoff, $cashCutoff) {
+                    $q->whereHas('reservation', fn ($r) => $r->where('status', 'expired'))
+                        ->orWhere(function ($noRes) use ($midtransCutoff, $cashCutoff) {
+                            $noRes->whereDoesntHave('reservation')
+                                ->where(function ($timeCheck) use ($midtransCutoff, $cashCutoff) {
+                                    $timeCheck->where(function ($m) use ($midtransCutoff) {
+                                        $m->where('metode_pembayaran', 'midtrans')
+                                            ->where('created_at', '<=', $midtransCutoff);
+                                    })->orWhere(function ($c) use ($cashCutoff) {
+                                        $c->where('metode_pembayaran', 'cash')
+                                            ->where('created_at', '<=', $cashCutoff);
+                                    });
+                                });
+                        });
+                });
+
+            $staleOrders = $staleOrdersQuery->lockForUpdate()->get();
+            foreach ($staleOrders as $staleOrder) {
+                $staleOrder->status = 'dibatalkan';
+                $staleOrder->save();
+                if (!isset($cancelledOrders[$staleOrder->id])) {
+                    $cancelledOrders[$staleOrder->id] = $staleOrder;
+                    $count++;
+                }
+            }
+
+            return $count;
+        });
+
+        if (!empty($cancelledOrders)) {
+            $notifikasiService = app(NotifikasiService::class);
+            foreach ($cancelledOrders as $order) {
+                if ($order->user_id) {
+                    $notifikasiService->createNotification(
+                        (int) $order->user_id,
+                        'Pesanan Kedaluwarsa',
+                        "Pesanan {$order->order_code} otomatis dibatalkan karena melewati batas waktu pembayaran.",
+                        'order',
+                        (int) $order->id
+                    );
+                }
+            }
+        }
+
+        return $processedCount;
+    }
+
+    /**
+     * Periksa apakah satu pesanan Mobile Order sudah kedaluwarsa; jika ya, tandai expired & batalkan otomatis.
+     */
+    public function expireOrderIfNeeded(Order $order): bool
+    {
+        if (
+            !$order->exists ||
+            $order->order_source !== 'mobile' ||
+            $order->status !== 'diproses' ||
+            $order->payment_status !== 'unpaid'
+        ) {
+            return false;
+        }
+
+        $now = now();
+        $reservation = $order->relationLoaded('reservation')
+            ? $order->reservation
+            : $order->reservation()->first();
+
+        $isExpired = false;
+        if ($reservation) {
+            $isExpired = $reservation->status === 'expired'
+                || ($reservation->status === 'reserved' && $reservation->expires_at !== null && $reservation->expires_at->lte($now));
+        } elseif ($order->created_at) {
+            $isExpired = $order->created_at->copy()->addSeconds($this->durasiReservasi($order))->lte($now);
+        }
+
+        if (!$isExpired) {
+            return false;
+        }
+
+        $didCancel = DB::transaction(function () use ($order): bool {
+            $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->first();
+            if (!$lockedOrder || $lockedOrder->status !== 'diproses' || $lockedOrder->payment_status !== 'unpaid') {
+                return false;
+            }
+
+            $lockedRes = $lockedOrder->reservation()->lockForUpdate()->first();
+            if ($lockedRes && $lockedRes->status === 'reserved') {
+                $lockedRes->status = 'expired';
+                $lockedRes->save();
+            }
+
+            $lockedOrder->status = 'dibatalkan';
+            $lockedOrder->save();
+
+            return true;
+        });
+
+        if ($didCancel) {
+            $order->refresh();
+            $order->load(['reservation']);
+
+            if ($order->user_id) {
+                app(NotifikasiService::class)->createNotification(
+                    (int) $order->user_id,
+                    'Pesanan Kedaluwarsa',
+                    "Pesanan {$order->order_code} otomatis dibatalkan karena melewati batas waktu pembayaran.",
+                    'order',
+                    (int) $order->id
+                );
+            }
+        }
+
+        return $didCancel;
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
     }
 
     /**

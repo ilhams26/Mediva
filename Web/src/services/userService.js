@@ -1,8 +1,18 @@
 import api from "./api";
 
+<<<<<<< HEAD
 export const getUsers = async (search = "") => {
   const response = await api.get("/users", {
     params: { search: search.trim() || undefined },
+=======
+export const getUsers = async (search = "", role = "web") => {
+  const response = await api.get("/users", {
+    params: {
+      search: search.trim() || undefined,
+      role: role || "web",
+      per_page: 50,
+    },
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
   });
   const payload = response.data?.data ?? {};
   return {

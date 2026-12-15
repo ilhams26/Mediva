@@ -163,17 +163,21 @@ class ObatController extends Controller
     }
 
     /**
-     * DELETE /api/obat/{id} — Nonaktifkan obat (is_active = false), BUKAN hard delete (staf only).
+     * DELETE /api/obat/{id} — Hapus data obat secara permanen (staf only).
      */
     public function destroy(int $id): JsonResponse
     {
-        $deleted = $this->obatService->deleteObat($id);
+        $result = $this->obatService->deleteObat($id);
 
-        if (!$deleted) {
+        if (!$result) {
             return $this->notFound('Obat tidak ditemukan.');
         }
 
-        return $this->success(null, 'Obat berhasil dinonaktifkan.');
+        if (!empty($result['foto'])) {
+            $this->imageUploadService->deleteStoredImage($result['foto']);
+        }
+
+        return $this->success(null, 'Obat berhasil dihapus.');
     }
 
     /**

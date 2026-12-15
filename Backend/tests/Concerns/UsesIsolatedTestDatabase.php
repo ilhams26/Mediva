@@ -27,6 +27,11 @@ trait UsesIsolatedTestDatabase
             return;
         }
 
+<<<<<<< HEAD
+=======
+        Schema::dropIfExists('failed_jobs');
+        Schema::dropIfExists('jobs');
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
         Schema::dropIfExists('interaksi_penggunas');
         Schema::dropIfExists('obat_embeddings');
         Schema::dropIfExists('stock_reservation_items');
@@ -193,5 +198,28 @@ trait UsesIsolatedTestDatabase
             $table->string('event_type');
             $table->timestamp('created_at')->useCurrent();
         });
+<<<<<<< HEAD
+=======
+
+        Schema::create('jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('queue')->index();
+            $table->longText('payload');
+            $table->unsignedTinyInteger('attempts');
+            $table->unsignedInteger('reserved_at')->nullable();
+            $table->unsignedInteger('available_at');
+            $table->unsignedInteger('created_at');
+        });
+
+        Schema::create('failed_jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('uuid')->unique();
+            $table->text('connection');
+            $table->text('queue');
+            $table->longText('payload');
+            $table->longText('exception');
+            $table->timestamp('failed_at')->useCurrent();
+        });
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
     }
 }

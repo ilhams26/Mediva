@@ -10,23 +10,44 @@ use Illuminate\Support\Facades\Hash;
 class UserService
 {
     /**
+<<<<<<< HEAD
      * Ambil semua user (admin + staf saja), support search case-insensitive pada username & no_hp, paginate 10.
+=======
+     * Ambil daftar user dengan filter role (web = admin & staf, pembeli, admin, staf, atau all),
+     * support search case-insensitive pada username & no_hp.
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
      */
-    public function getAllUsers(?string $search = null): LengthAwarePaginator
+    public function getAllUsers(?string $search = null, ?string $role = 'web', int $perPage = 10): LengthAwarePaginator
     {
         $keyword = trim((string) ($search ?? ''));
+<<<<<<< HEAD
+=======
+        $roleFilter = strtolower(trim((string) ($role ?? 'web')));
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
         $operator = DB::getDriverName() === 'pgsql' ? 'ilike' : 'like';
         $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $keyword);
         $pattern = '%' . $escaped . '%';
 
+<<<<<<< HEAD
         return User::query()
             ->whereIn('role', ['admin', 'staf'])
+=======
+        $query = User::query();
+
+        if ($roleFilter === 'pembeli' || $roleFilter === 'admin' || $roleFilter === 'staf') {
+            $query->where('role', $roleFilter);
+        } elseif ($roleFilter !== 'all') {
+            $query->whereIn('role', ['admin', 'staf']);
+        }
+
+        return $query
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
             ->when($keyword !== '', fn ($q) => $q->where(function ($sub) use ($operator, $pattern) {
                 $sub->where('username', $operator, $pattern)
                     ->orWhere('no_hp', $operator, $pattern);
             }))
             ->orderBy('created_at', 'desc')
-            ->paginate(10);
+            ->paginate($perPage);
     }
 
     /**

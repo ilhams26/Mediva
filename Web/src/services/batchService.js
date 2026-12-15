@@ -31,6 +31,14 @@ export const adjustBatch = async (id, data) => {
     return response.data?.data ?? response.data;
 };
 
+<<<<<<< HEAD
+=======
+export const deleteBatch = async (id) => {
+    const response = await api.delete(`/batches/${id}`);
+    return response.data?.data ?? response.data;
+};
+
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
 /**
  * Detail batch: GET /api/batches (filter obat_id + search tidak cocok untuk by-id) —
  * sementara pakai daftar batch lalu cari by id dari hasil.

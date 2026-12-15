@@ -46,7 +46,6 @@ class OTPService
             'user_id' => $user->id,
             'username' => $user->username,
             'no_hp' => $user->no_hp,
-            'otp' => $otp,
             'expires_at' => $user->otp_expired_at,
         ]);
     }

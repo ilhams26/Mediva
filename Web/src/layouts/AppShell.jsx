@@ -39,7 +39,11 @@ export function AppShell({ children }) {
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
+<<<<<<< HEAD
           <aside className="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col bg-mediva-sidebar lg:hidden">
+=======
+          <aside className="fixed inset-y-0 left-0 z-50 flex w-[210px] flex-col bg-mediva-sidebar lg:hidden">
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
             <div className="flex h-16 items-center justify-between px-4">
               <div className="text-lg font-bold text-mediva-primary">
                 <img src={logo} alt="Mediva Logo" className="h-8 w-auto" />
@@ -98,7 +102,11 @@ export function AppShell({ children }) {
         }}
       />
 
+<<<<<<< HEAD
       <main className="min-w-0 p-6 sm:p-8 lg:pl-[280px] lg:pt-8">
+=======
+      <main className="min-w-0 p-6 sm:p-8 lg:pl-[229px] lg:pt-8">
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
         <div key={location.pathname} className="mediva-fade-up">
           {children}
         </div>

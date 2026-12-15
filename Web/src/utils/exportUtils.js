@@ -198,8 +198,19 @@ export const exportInventoryToExcel = async ({
       row.getCell(7).font = { name: "Arial", size: 10, bold: true };
     }
 
+<<<<<<< HEAD
     for (let c = 1; c <= 7; c++) {
       row.getCell(c).border = thinBorder;
+=======
+    const isEvenStripe = idx % 2 === 1;
+    const stripeFill = isEvenStripe
+      ? { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F8FF" } }
+      : { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFFFF" } };
+
+    for (let c = 1; c <= 7; c++) {
+      row.getCell(c).border = thinBorder;
+      row.getCell(c).fill = stripeFill;
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
       if (!row.getCell(c).font) {
         row.getCell(c).font = { name: "Arial", size: 10 };
       }
@@ -520,9 +531,18 @@ export const exportInventoryToPdf = ({
       fontSize: 7.8,
       textColor: [30, 41, 59],
       cellPadding: 2.2,
+<<<<<<< HEAD
       lineColor: [226, 232, 240],
       lineWidth: { bottom: 0.1 },
     },
+=======
+      lineColor: [219, 234, 254],
+      lineWidth: { bottom: 0.1 },
+    },
+    alternateRowStyles: {
+      fillColor: [243, 248, 255],
+    },
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
     columnStyles: isAdmin
       ? {
           0: { halign: "center", cellWidth: 10 },

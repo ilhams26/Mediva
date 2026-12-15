@@ -69,6 +69,13 @@ class KategoriController extends Controller
             return $this->notFound('Kategori tidak ditemukan.');
         }
 
+        if ($kategori->obats()->exists()) {
+            return $this->error(
+                'Kategori tidak dapat dihapus karena masih digunakan oleh produk obat.',
+                422
+            );
+        }
+
         $kategori->delete();
 
         return $this->success(null, 'Kategori berhasil dihapus.');

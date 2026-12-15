@@ -4,6 +4,10 @@ import {
   ArchiveBoxIcon,
   Cog6ToothIcon,
   PlusIcon,
+<<<<<<< HEAD
+=======
+  TrashIcon,
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { useAuth } from '../hooks/useAuth';
@@ -13,7 +17,11 @@ import { ModalPortal } from '../components/ModalPortal';
 import { SearchInput } from '../components/SearchInput';
 import { Button } from '../components/Button';
 import { TableSkeletonRows } from '../components/Skeleton';
+<<<<<<< HEAD
 import { getBatches, adjustBatch } from '../services/batchService';
+=======
+import { getBatches, adjustBatch, deleteBatch } from '../services/batchService';
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
 import { extractApiError } from '../utils/errorHelper';
 
 const MAX_JUMLAH_STOK = 1000000;
@@ -80,6 +88,11 @@ export default function KelolaStok() {
   const [catatanTambahan, setCatatanTambahan] = useState('');
   const [fieldError, setFieldError] = useState('');
   const [saving, setSaving] = useState(false);
+<<<<<<< HEAD
+=======
+  const [deletingBatch, setDeletingBatch] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
 
   const loadBatches = useCallback(async () => {
     setLoading(true);
@@ -227,6 +240,27 @@ export default function KelolaStok() {
     }
   };
 
+<<<<<<< HEAD
+=======
+  const handleDeleteBatch = async () => {
+    if (!deletingBatch || deleting) return;
+    setDeleting(true);
+    try {
+      await deleteBatch(deletingBatch.id);
+      toast.success(`Batch ${deletingBatch.batch_number} berhasil dihapus.`);
+      setDeletingBatch(null);
+      setAdjustingBatch(null);
+      await loadBatches();
+    } catch (err) {
+      const parsed = extractApiError(err, 'Gagal menghapus batch.');
+      toast.error(parsed.message);
+      setDeletingBatch(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
   const diffPreview = adjustingBatch
     ? Number(jumlahSisaBaru || 0) - Number(adjustingBatch.jumlah_sisa ?? 0)
     : 0;
@@ -451,6 +485,7 @@ export default function KelolaStok() {
                 {fieldError && <p className="mt-1 text-xs text-red-600">{fieldError}</p>}
               </div>
 
+<<<<<<< HEAD
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
@@ -463,11 +498,76 @@ export default function KelolaStok() {
                 <Button type="submit" loading={saving}>
                   Simpan Penyesuaian
                 </Button>
+=======
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setDeletingBatch(adjustingBatch)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-100 disabled:opacity-50"
+                >
+                  <TrashIcon className="h-4 w-4" aria-hidden="true" />
+                  <span>Hapus Batch</span>
+                </button>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={closeAdjustModal}
+                    className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    Batal
+                  </button>
+                  <Button type="submit" loading={saving}>
+                    Simpan Penyesuaian
+                  </Button>
+                </div>
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
               </div>
             </form>
           </div>
         </ModalPortal>
       )}
+<<<<<<< HEAD
+=======
+
+      {/* Modal Konfirmasi Hapus Batch */}
+      {deletingBatch && (
+        <ModalPortal destructive={true} onBackdropClick={() => !deleting && setDeletingBatch(null)}>
+          <div className="mediva-modal-in w-full max-w-sm rounded-xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-100">
+                <TrashIcon className="h-6 w-6 text-red-600" aria-hidden="true" />
+              </div>
+            </div>
+            <h3 className="mb-2 text-center text-base font-semibold text-gray-800">
+              Hapus Batch
+            </h3>
+            <p className="mb-6 text-center text-sm text-gray-500">
+              Yakin ingin menghapus batch <strong className="text-gray-800">{deletingBatch.batch_number}</strong> ({deletingBatch.obat_nama}) secara permanen? Tindakan ini tidak dapat dibatalkan.
+            </p>
+            <div className="flex justify-center gap-3">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeletingBatch(null)}
+                className="rounded-lg border border-gray-200 px-5 py-2 text-sm font-medium text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDeleteBatch}
+                className="rounded-lg bg-red-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
+              >
+                {deleting ? 'Menghapus...' : 'Ya, Hapus'}
+              </button>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+>>>>>>> 52750915b22fe8739f5fd4e4bfe566d17d26ab7f
     </div>
   );
 }
