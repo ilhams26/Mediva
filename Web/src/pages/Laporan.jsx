@@ -235,7 +235,10 @@ export function Laporan() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title={isAdmin ? "Laporan Penjualan" : "Laporan Pergerakan Stok"} />
+      <PageHeader
+        title={isAdmin ? "Laporan Penjualan" : "Laporan Pergerakan Stok"}
+        role={user?.role}
+      />
 
       {/* FILTER PERIODE & TOMBOL EKSPOR */}
       <div className="rounded-xl border border-mediva-border-soft bg-white p-4 shadow-sm">
