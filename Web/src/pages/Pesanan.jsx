@@ -547,7 +547,7 @@ export default function Pesanan() {
                               type="button"
                               onClick={() => setDetailOrder(order)}
                               title="Lihat detail pesanan"
-                              className="inline-flex h-8 w-[116px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-mediva-border-soft bg-white text-[11px] font-semibold text-mediva-primary transition hover:bg-mediva-page"
+                              className="inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-mediva-border-soft bg-white px-2.5 text-[11px] font-semibold text-mediva-primary transition hover:bg-mediva-page"
                             >
                               <EyeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                               <span>Detail</span>
