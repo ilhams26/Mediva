@@ -44,6 +44,11 @@ class Order extends Model
         return $this->hasOne(Resep::class, 'order_id');
     }
 
+    public function reseps()
+    {
+        return $this->hasMany(Resep::class, 'order_id');
+    }
+
     public function createdBy()
     {
         return $this->belongsTo(User::class, 'created_by');

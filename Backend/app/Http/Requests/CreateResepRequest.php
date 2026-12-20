@@ -14,6 +14,7 @@ class CreateResepRequest extends FormRequest
     public function rules()
     {
         return [
+            'obat_id' => ['required', 'integer', 'exists:obats,id'],
             'order_id' => ['nullable', 'integer', 'exists:orders,id'],
             'foto_resep' => [
                 'required',
@@ -30,6 +31,9 @@ class CreateResepRequest extends FormRequest
     public function messages()
     {
         return [
+            'obat_id.required' => 'Obat keras yang terkait dengan resep wajib dipilih.',
+            'obat_id.integer' => 'ID obat tidak valid.',
+            'obat_id.exists' => 'Obat yang dipilih tidak ditemukan.',
             'order_id.exists' => 'Order tidak ditemukan',
             'foto_resep.required' => 'Foto resep wajib diunggah.',
             'foto_resep.file' => 'Foto resep harus berupa file gambar yang valid.',

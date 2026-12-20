@@ -9,6 +9,7 @@ import {
   DocumentTextIcon,
   ExclamationTriangleIcon,
   EyeIcon,
+  LockClosedIcon,
   PhotoIcon,
   PrinterIcon,
   XCircleIcon,
@@ -29,9 +30,8 @@ import {
   confirmOrderPayment,
   cancelOrder,
 } from '../services/orderService';
-import { getReseps, validateResep } from '../services/resepService';
+import { getReseps, validateResep, fetchResepPhotoBlob } from '../services/resepService';
 import { extractApiError } from '../utils/errorHelper';
-import { resolveStorageUrl } from '../utils/urlHelper';
 import {
   formatReceiptDateTime,
   formatReceiptMethod,
@@ -94,7 +94,53 @@ export default function Pesanan() {
   const [resepPagination, setResepPagination] = useState(null);
   const [pendingResepCount, setPendingResepCount] = useState(0);
   const [previewResep, setPreviewResep] = useState(null);
-  const [previewImageError, setPreviewImageError] = useState(false);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState(null);
+  const [previewStatus, setPreviewStatus] = useState('idle');
+
+  // Ambil foto resep terproteksi sebagai Blob menggunakan Bearer Token & bersihkan Object URL saat unmount/tutup
+  useEffect(() => {
+    if (!previewResep?.id) {
+      setPreviewBlobUrl(null);
+      setPreviewStatus('idle');
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let activeObjectUrl = null;
+
+    setPreviewBlobUrl(null);
+    setPreviewStatus('loading');
+
+    fetchResepPhotoBlob(previewResep.id, { signal: controller.signal })
+      .then((blob) => {
+        if (controller.signal.aborted) return;
+        if (!blob || blob.size === 0) {
+          setPreviewStatus('error');
+          return;
+        }
+        activeObjectUrl = URL.createObjectURL(blob);
+        setPreviewBlobUrl(activeObjectUrl);
+        setPreviewStatus('ready');
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError') {
+          return;
+        }
+        const status = err?.response?.status;
+        if (status === 401 || status === 403) {
+          setPreviewStatus('unauthorized');
+        } else {
+          setPreviewStatus('error');
+        }
+      });
+
+    return () => {
+      controller.abort();
+      if (activeObjectUrl) {
+        URL.revokeObjectURL(activeObjectUrl);
+      }
+    };
+  }, [previewResep?.id]);
 
   // --- Action Confirmation Modal State ---
   const [confirmAction, setConfirmAction] = useState(null);
@@ -674,6 +720,11 @@ export default function Pesanan() {
                             )}
                           </td>
                           <td className="px-4 py-3.5">
+                            {resep.obat?.nama && (
+                              <div className="mb-0.5 text-xs font-semibold text-mediva-primary">
+                                {resep.obat.nama}
+                              </div>
+                            )}
                             {resep.order ? (
                               <div>
                                 <div className="font-mono text-xs font-semibold text-slate-800">
@@ -691,7 +742,6 @@ export default function Pesanan() {
                             <button
                               type="button"
                               onClick={() => {
-                                setPreviewImageError(false);
                                 setPreviewResep(resep);
                               }}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-mediva-border-soft bg-white px-3 py-1.5 text-xs font-semibold text-mediva-primary transition hover:bg-mediva-page"
@@ -847,7 +897,6 @@ export default function Pesanan() {
                     <button
                       type="button"
                       onClick={() => {
-                        setPreviewImageError(false);
                         setPreviewResep({
                           id: detailOrder.resep_detail.id,
                           foto_resep: detailOrder.resep_detail.foto_resep,
@@ -1092,22 +1141,30 @@ export default function Pesanan() {
             </div>
 
             <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
-              {previewResep.foto_resep && !previewImageError ? (
+              {previewStatus === 'loading' ? (
+                <div className="flex w-full flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 py-14 text-center text-xs text-slate-500">
+                  <ArrowPathIcon className="mb-2 h-8 w-8 animate-spin text-mediva-primary" aria-hidden="true" />
+                  <p className="font-medium text-slate-700">Memuat foto resep terproteksi...</p>
+                </div>
+              ) : previewStatus === 'ready' && previewBlobUrl ? (
                 <img
-                  src={resolveStorageUrl(previewResep.foto_resep)}
+                  src={previewBlobUrl}
                   alt={`Resep RSP-${previewResep.id}`}
-                  onError={() => setPreviewImageError(true)}
+                  onError={() => setPreviewStatus('error')}
                   className="max-h-[calc(90vh-148px)] w-auto max-w-full rounded-lg border border-slate-200 bg-slate-50 object-contain"
                 />
+              ) : previewStatus === 'unauthorized' ? (
+                <div className="flex w-full flex-col items-center justify-center rounded-lg border border-dashed border-amber-300 bg-amber-50 py-10 text-center text-xs text-amber-800">
+                  <LockClosedIcon className="mb-2 h-10 w-10 text-amber-500" aria-hidden="true" />
+                  <p className="font-semibold text-amber-900">Akses Ditolak</p>
+                  <p className="mt-1 px-4 text-amber-700">
+                    Anda tidak memiliki izin untuk melihat dokumen resep ini.
+                  </p>
+                </div>
               ) : (
                 <div className="flex w-full flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 py-10 text-center text-xs text-slate-500">
                   <PhotoIcon className="mb-2 h-10 w-10 text-slate-400" aria-hidden="true" />
                   <p className="font-medium text-slate-700">Gambar resep tidak dapat dimuat</p>
-                  {previewResep.foto_resep && (
-                    <p className="mt-1 break-all px-4 text-[11px] text-slate-400">
-                      {previewResep.foto_resep}
-                    </p>
-                  )}
                 </div>
               )}
             </div>
@@ -1115,9 +1172,9 @@ export default function Pesanan() {
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-5 py-3">
               <StatusBadge status={previewResep.status} />
               <div className="flex items-center gap-2">
-                {previewResep.foto_resep && (
+                {previewStatus === 'ready' && previewBlobUrl && (
                   <a
-                    href={resolveStorageUrl(previewResep.foto_resep)}
+                    href={previewBlobUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg bg-mediva-primary px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-mediva-primary/90"

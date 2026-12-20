@@ -24,6 +24,8 @@ class CreateOrderRequest extends FormRequest
             'items.*.qty' => ['required', 'integer', 'min:1'],
             'metode_pembayaran' => ['required', Rule::in($allowedMethods)],
             'resep_id' => ['nullable', 'integer', 'exists:resep,id'],
+            'resep_ids' => ['nullable', 'array'],
+            'resep_ids.*' => ['integer', 'exists:resep,id'],
             'order_source' => ['nullable', 'in:mobile,pos'],
             'uang_diterima' => ['nullable', 'numeric', 'min:0'],
             'payment_confirmed' => $isPosQris

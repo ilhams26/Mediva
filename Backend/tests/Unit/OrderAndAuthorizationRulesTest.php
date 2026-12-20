@@ -89,6 +89,19 @@ class OrderAndAuthorizationRulesTest extends TestCase
         $this->assertContains('role:pembeli', $route->gatherMiddleware());
     }
 
+    public function test_order_read_routes_restrict_access_to_pembeli_and_staf_only(): void
+    {
+        foreach (['orders.index', 'orders.show'] as $routeName) {
+            $route = Route::getRoutes()->getByName($routeName);
+            $this->assertNotNull($route, "Route {$routeName} tidak ditemukan.");
+
+            $middleware = $route->gatherMiddleware();
+            $this->assertContains('role:pembeli,staf', $middleware, "Route {$routeName} harus dibatasi role:pembeli,staf.");
+            $this->assertNotContains('role:staf,admin', $middleware, "Route {$routeName} tidak boleh mengizinkan admin.");
+            $this->assertNotContains('role:admin,staf', $middleware, "Route {$routeName} tidak boleh mengizinkan admin.");
+        }
+    }
+
     public function test_role_middleware_rejects_admin_on_staf_only_endpoint(): void
     {
         $middleware = new RoleMiddleware();

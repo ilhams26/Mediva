@@ -23,11 +23,16 @@ class OrdersController extends Controller
 
     /**
      * GET /api/orders — Daftar order.
-     * Pembeli: hanya miliknya. Staf/Admin: semua (dapat difilter status, order_source=mobile|pos, dan search).
+     * Pembeli: hanya miliknya. Staf: semua (dapat difilter status, order_source=mobile|pos, dan search).
+     * Admin dilarang mengakses endpoint operasional pesanan.
      */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        if (!in_array($user->role, ['pembeli', 'staf'], true)) {
+            return $this->forbidden('Akses ditolak. Hanya pembeli atau staf yang dapat melihat data pesanan.');
+        }
+
         $userId = $user->role === 'pembeli' ? $user->id : null;
         $status = $request->query('status') ? (string) $request->query('status') : null;
         $orderSource = $request->query('order_source') ? (string) $request->query('order_source') : null;
@@ -92,9 +97,9 @@ class OrdersController extends Controller
 
         $data += $request->validated();
 
-        // Jangan teruskan resep_id pada transaksi POS
+        // Jangan teruskan resep_id/resep_ids pada transaksi POS
         if ($source === 'pos') {
-            unset($data['resep_id']);
+            unset($data['resep_id'], $data['resep_ids']);
         }
 
         try {
@@ -108,10 +113,15 @@ class OrdersController extends Controller
 
     /**
      * GET /api/orders/{id} — Detail order.
+     * Pembeli: hanya miliknya. Staf: semua. Admin: dilarang (403).
      */
     public function show(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
+        if (!in_array($user->role, ['pembeli', 'staf'], true)) {
+            return $this->forbidden('Akses ditolak. Hanya pembeli atau staf yang dapat melihat detail pesanan.');
+        }
+
         $userId = $user->role === 'pembeli' ? $user->id : null;
 
         try {

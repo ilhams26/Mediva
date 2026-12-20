@@ -102,13 +102,17 @@ Route::middleware('auth:sanctum')->group(function () {
         });
     });
 
-    // Orders (Mobile Order oleh pembeli; operasional update/confirm oleh staf)
+    // Orders (Mobile Order oleh pembeli; operasional daftar/detail/update/confirm oleh staf — Admin dilarang)
     Route::prefix('orders')->group(function () {
-        Route::get('/', [OrdersController::class, 'index'])->name('orders.index');
+        Route::get('/', [OrdersController::class, 'index'])
+            ->middleware('role:pembeli,staf')
+            ->name('orders.index');
         Route::post('/', [OrdersController::class, 'store'])
             ->middleware('role:pembeli,staf')
             ->name('orders.store');
-        Route::get('/{id}', [OrdersController::class, 'show'])->name('orders.show');
+        Route::get('/{id}', [OrdersController::class, 'show'])
+            ->middleware('role:pembeli,staf')
+            ->name('orders.show');
         Route::patch('/{id}/status', [OrdersController::class, 'updateStatus'])
             ->name('orders.updateStatus')
             ->middleware('role:staf');
@@ -131,6 +135,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/', [ResepController::class, 'store'])
             ->middleware('role:pembeli')
             ->name('resep.store');
+        Route::get('/{id}/foto', [ResepController::class, 'showPhoto'])
+            ->whereNumber('id')
+            ->middleware('role:pembeli,staf')
+            ->name('resep.photo');
         Route::get('/{id}', [ResepController::class, 'show'])
             ->middleware('role:pembeli,staf')
             ->name('resep.show');

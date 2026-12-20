@@ -28,3 +28,14 @@ export const validateResep = async (id, status) => {
   const response = await api.post(`/resep/${id}/validate`, { status });
   return response.data?.data ?? response.data;
 };
+
+export const fetchResepPhotoBlob = async (id, { signal } = {}) => {
+  const response = await api.get(`/resep/${id}/foto`, {
+    responseType: 'blob',
+    signal,
+    headers: {
+      Accept: 'image/jpeg, image/png, */*',
+    },
+  });
+  return response.data;
+};

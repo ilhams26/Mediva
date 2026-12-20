@@ -88,11 +88,20 @@ class OrderService
 
         $items = $data['items'];
         $obatsData = $this->validateAndGetObats($items);
-        $hasKeras = collect($obatsData)->contains('jenis', 'keras');
+        $hasKeras = collect($obatsData)->contains(
+            fn (Obat $obat): bool => strtolower((string) $obat->jenis) === 'keras'
+        );
 
         // Aturan resep HANYA untuk Mobile Order — POS tidak mewajibkan upload resep
+        $validatedResepIds = [];
         if ($isMobile) {
-            $this->validatePrescription($obatsData, (int) $data['user_id'], $data['resep_id'] ?? null);
+            $resepIdsInput = is_array($data['resep_ids'] ?? null) ? $data['resep_ids'] : [];
+            $validatedResepIds = $this->validatePrescription(
+                $obatsData,
+                (int) $data['user_id'],
+                isset($data['resep_id']) ? (int) $data['resep_id'] : null,
+                $resepIdsInput
+            );
         }
 
         $totalHarga = $this->calculateTotal($obatsData, $items);
@@ -105,7 +114,7 @@ class OrderService
             }
         }
 
-        return DB::transaction(function () use ($data, $items, $obatsData, $totalHarga, $isMobile, $metodePembayaran, $hasKeras): Order {
+        return DB::transaction(function () use ($data, $items, $obatsData, $totalHarga, $isMobile, $metodePembayaran, $hasKeras, $validatedResepIds): Order {
             $now = now();
 
             $order = Order::create([
@@ -134,12 +143,35 @@ class OrderService
 
             if ($isMobile) {
                 // Tautkan resep milik pembeli mobile HANYA jika order mengandung obat keras
-                if ($hasKeras && !empty($data['resep_id'])) {
-                    $resep = Resep::where('id', $data['resep_id'])
+                // dengan re-verifikasi di dalam lock untuk mencegah race condition penggunaan ganda.
+                if ($hasKeras && !empty($validatedResepIds)) {
+                    $lockedReseps = Resep::whereIn('id', $validatedResepIds)
                         ->where('user_id', $data['user_id'])
                         ->lockForUpdate()
-                        ->first();
-                    if ($resep) {
+                        ->get();
+
+                    if ($lockedReseps->count() !== count($validatedResepIds)) {
+                        throw ValidationException::withMessages([
+                            'resep_id' => ['Resep tidak ditemukan atau tidak dapat ditautkan dengan akun pembeli ini.'],
+                        ]);
+                    }
+
+                    foreach ($lockedReseps as $resep) {
+                        if ($resep->status !== 'disetujui') {
+                            throw ValidationException::withMessages([
+                                'resep_id' => ['Resep belum disetujui oleh staf. Status saat ini: ' . $resep->status],
+                            ]);
+                        }
+
+                        if ($resep->order_id !== null) {
+                            $linkedOrder = Order::find($resep->order_id);
+                            if ($linkedOrder && $linkedOrder->status !== 'dibatalkan') {
+                                throw ValidationException::withMessages([
+                                    'resep_id' => ['Resep ini sudah digunakan pada pesanan lain dan tidak dapat dipakai ulang.'],
+                                ]);
+                            }
+                        }
+
                         $resep->order_id = $order->id;
                         $resep->save();
                     }
@@ -152,7 +184,7 @@ class OrderService
                 $this->stockReservation->deductDirectForPos($order);
             }
 
-            return $order->fresh(['items.obat', 'user', 'createdBy', 'resep', 'reservation']);
+            return $order->fresh(['items.obat', 'user', 'createdBy', 'resep', 'reseps', 'reservation']);
         });
     }
 
@@ -202,47 +234,104 @@ class OrderService
     /**
      * Validasi resep untuk obat keras pada Mobile Order.
      * Hanya dipanggil ketika order_source = 'mobile'.
+     *
+     * Memastikan setiap obat keras pada pesanan memiliki resep yang:
+     * - ada dan berstatus 'disetujui'
+     * - milik pembeli yang sedang checkout
+     * - terikat pada produk obat keras yang sama (obat_id cocok)
+     * - belum dipakai pada pesanan aktif lainnya
+     *
+     * @param array<int, Obat> $obatsData
+     * @param array<int|string> $resepIds
+     * @return array<int> Daftar ID resep terverifikasi yang ditautkan ke pesanan
      */
-    private function validatePrescription(array $obatsData, int $buyerUserId, ?int $resepId): void
-    {
-        $hasKeras = collect($obatsData)->contains('jenis', 'keras');
-        if (!$hasKeras) {
-            return;
+    private function validatePrescription(
+        array $obatsData,
+        int $buyerUserId,
+        ?int $resepId,
+        array $resepIds = []
+    ): array {
+        $kerasObats = collect($obatsData)
+            ->filter(fn (Obat $obat): bool => strtolower((string) $obat->jenis) === 'keras')
+            ->values();
+
+        if ($kerasObats->isEmpty()) {
+            return [];
         }
 
-        if (!$resepId) {
+        $candidateIds = collect($resepIds)
+            ->push($resepId)
+            ->filter(fn ($id) => $id !== null && $id !== '')
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $id > 0)
+            ->unique()
+            ->values();
+
+        if ($candidateIds->isEmpty()) {
             throw ValidationException::withMessages([
                 'resep_id' => ['Order mobile mengandung obat keras. Resep wajib diupload dan divalidasi terlebih dahulu.'],
             ]);
         }
 
-        $resep = Resep::where('id', $resepId)->first();
-        if (!$resep) {
-            throw ValidationException::withMessages([
-                'resep_id' => ['Resep tidak ditemukan.'],
-            ]);
-        }
+        $reseps = Resep::with('order')
+            ->whereIn('id', $candidateIds->all())
+            ->get()
+            ->keyBy('id');
 
-        if ($resep->status !== 'disetujui') {
-            throw ValidationException::withMessages([
-                'resep_id' => ['Resep belum disetujui oleh staf. Status saat ini: ' . $resep->status],
-            ]);
-        }
-
-        if ((int) $resep->user_id !== $buyerUserId) {
-            throw ValidationException::withMessages([
-                'resep_id' => ['Resep tidak ditemukan atau tidak dapat ditautkan dengan akun pembeli ini.'],
-            ]);
-        }
-
-        if ($resep->order_id !== null) {
-            $linkedOrder = Order::find($resep->order_id);
-            if ($linkedOrder && $linkedOrder->status !== 'dibatalkan') {
+        foreach ($candidateIds as $candidateId) {
+            if (!$reseps->has($candidateId)) {
                 throw ValidationException::withMessages([
-                    'resep_id' => ['Resep ini sudah digunakan pada pesanan lain dan tidak dapat dipakai ulang.'],
+                    'resep_id' => ['Resep tidak ditemukan.'],
                 ]);
             }
+
+            /** @var Resep $resep */
+            $resep = $reseps->get($candidateId);
+
+            if ((int) $resep->user_id !== $buyerUserId) {
+                throw ValidationException::withMessages([
+                    'resep_id' => ['Resep tidak ditemukan atau tidak dapat ditautkan dengan akun pembeli ini.'],
+                ]);
+            }
+
+            if ($resep->status !== 'disetujui') {
+                throw ValidationException::withMessages([
+                    'resep_id' => ['Resep belum disetujui oleh staf. Status saat ini: ' . $resep->status],
+                ]);
+            }
+
+            if ($resep->obat_id === null) {
+                throw ValidationException::withMessages([
+                    'resep_id' => ['Resep tidak terhubung dengan obat keras tertentu dan tidak dapat digunakan untuk checkout.'],
+                ]);
+            }
+
+            if ($resep->order_id !== null) {
+                $linkedOrder = $resep->order ?? Order::find($resep->order_id);
+                if ($linkedOrder && $linkedOrder->status !== 'dibatalkan') {
+                    throw ValidationException::withMessages([
+                        'resep_id' => ['Resep ini sudah digunakan pada pesanan lain dan tidak dapat dipakai ulang.'],
+                    ]);
+                }
+            }
         }
+
+        $matchedIds = [];
+        foreach ($kerasObats as $obat) {
+            $matchingResep = $reseps->first(
+                fn (Resep $resep): bool => (int) $resep->obat_id === (int) $obat->id
+            );
+
+            if (!$matchingResep) {
+                throw ValidationException::withMessages([
+                    'resep_id' => ["Obat keras {$obat->nama} membutuhkan resep yang disetujui dan sesuai dengan produk tersebut."],
+                ]);
+            }
+
+            $matchedIds[] = (int) $matchingResep->id;
+        }
+
+        return array_values(array_unique($matchedIds));
     }
 
     private function calculateTotal(array $obatsData, array $items): float

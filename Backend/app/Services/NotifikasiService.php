@@ -16,7 +16,8 @@ class NotifikasiService
      */
     public function getUserNotifications(int $userId, int $perPage = 15): LengthAwarePaginator
     {
-        return Notifikasi::where('user_id', $userId)
+        return Notifikasi::with('obat')
+            ->where('user_id', $userId)
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->paginate($perPage);
@@ -40,7 +41,7 @@ class NotifikasiService
      */
     public function markAsRead(int $notificationId, int $userId): Notifikasi
     {
-        $notifikasi = Notifikasi::findOrFail($notificationId);
+        $notifikasi = Notifikasi::with('obat')->findOrFail($notificationId);
 
         if ((int) $notifikasi->user_id !== $userId) {
             throw new AuthorizationException('Anda tidak memiliki akses ke notifikasi ini.');
@@ -62,7 +63,8 @@ class NotifikasiService
         string $title,
         string $message,
         string $tipe,
-        ?int $referenceId = null
+        ?int $referenceId = null,
+        ?int $obatId = null
     ): ?Notifikasi {
         try {
             return Notifikasi::create([
@@ -71,6 +73,7 @@ class NotifikasiService
                 'message'      => $message,
                 'tipe'         => $tipe,
                 'reference_id' => $referenceId,
+                'obat_id'      => $obatId,
                 'is_read'      => false,
             ]);
         } catch (\Throwable $e) {
@@ -78,6 +81,7 @@ class NotifikasiService
                 'user_id'      => $userId,
                 'tipe'         => $tipe,
                 'reference_id' => $referenceId,
+                'obat_id'      => $obatId,
             ]);
 
             return null;
@@ -93,22 +97,35 @@ class NotifikasiService
             return null;
         }
 
+        $obatId = $resep->obat_id ? (int) $resep->obat_id : null;
+        $namaObat = $resep->obat?->nama;
+
         if ($resep->status === 'disetujui') {
+            $message = $namaObat
+                ? "Resep untuk {$namaObat} telah disetujui oleh staf Mediva. Silakan buka keranjang untuk melanjutkan checkout."
+                : 'Resep untuk obat yang Anda pilih telah disetujui oleh staf Mediva. Silakan buka keranjang untuk melanjutkan checkout.';
+
             return $this->createNotification(
                 (int) $resep->user_id,
-                'Resep Disetujui',
-                "Resep #{$resep->id} Anda telah disetujui oleh staf. Anda dapat melanjutkan pesanan obat keras.",
+                'Resep Anda Telah Disetujui',
+                $message,
                 'resep_disetujui',
-                (int) $resep->id
+                (int) $resep->id,
+                $obatId
             );
         }
+
+        $rejectMessage = $namaObat
+            ? "Resep untuk {$namaObat} ditolak oleh staf Mediva. Silakan unggah ulang resep yang valid atau hubungi apotek."
+            : "Resep #{$resep->id} Anda ditolak oleh staf. Silakan unggah ulang resep yang valid atau hubungi apotek.";
 
         return $this->createNotification(
             (int) $resep->user_id,
             'Resep Ditolak',
-            "Resep #{$resep->id} Anda ditolak oleh staf. Silakan unggah ulang resep yang valid atau hubungi apotek.",
+            $rejectMessage,
             'resep_ditolak',
-            (int) $resep->id
+            (int) $resep->id,
+            $obatId
         );
     }
 

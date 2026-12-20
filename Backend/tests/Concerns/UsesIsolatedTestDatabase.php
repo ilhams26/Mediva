@@ -79,6 +79,7 @@ trait UsesIsolatedTestDatabase
             $table->text('message');
             $table->string('tipe');
             $table->unsignedBigInteger('reference_id')->nullable();
+            $table->unsignedBigInteger('obat_id')->nullable();
             $table->boolean('is_read')->default(false);
             $table->timestamps();
         });
@@ -142,6 +143,7 @@ trait UsesIsolatedTestDatabase
         Schema::create('resep', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
+            $table->foreignId('obat_id')->nullable()->constrained('obats')->onDelete('set null');
             $table->foreignId('order_id')->nullable()->constrained('orders')->onDelete('set null');
             $table->string('foto_resep');
             $table->string('status')->default('menunggu_validasi');

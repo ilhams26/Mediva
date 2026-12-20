@@ -13,7 +13,7 @@ class OrderResource extends JsonResource
     {
         $expiresAt = $this->reservation?->expires_at;
         if (
-            !$expiresAt &&
+            ! $expiresAt &&
             ($this->order_source ?? 'mobile') === 'mobile' &&
             $this->payment_status === 'unpaid' &&
             $this->status === 'diproses' &&
@@ -65,7 +65,9 @@ class OrderResource extends JsonResource
                 ? [
                     'id' => $this->resep->id,
                     'status' => $this->resep->status,
-                    'foto_resep' => SecureImageUploadService::toPublicUrl($this->resep->foto_resep, $request),
+                    'foto_resep' => $this->resep->foto_resep
+                        ? SecureImageUploadService::toProtectedResepPhotoUrl((int) $this->resep->id, $request)
+                        : null,
                     'validated_at' => $this->resep->validated_at?->toIso8601String(),
                 ]
                 : null,

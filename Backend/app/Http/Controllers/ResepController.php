@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 class ResepController extends Controller
 {
     protected $resepService;
+
     protected SecureImageUploadService $imageUploadService;
 
     public function __construct(ResepService $resepService, SecureImageUploadService $imageUploadService)
@@ -27,7 +28,7 @@ class ResepController extends Controller
         try {
             $user = $request->user();
 
-            if (!in_array($user->role, ['pembeli', 'staf'], true)) {
+            if (! in_array($user->role, ['pembeli', 'staf'], true)) {
                 return response()->json([
                     'status' => 'error',
                     'message' => 'Akses ditolak. Hanya pembeli atau staf yang dapat melihat data resep.',
@@ -37,9 +38,16 @@ class ResepController extends Controller
             $filters = [];
             if ($user->role === 'pembeli') {
                 $filters['user_id'] = $user->id;
+                if ($request->filled('obat_id')) {
+                    $filters['obat_id'] = (int) $request->query('obat_id');
+                }
+                if ($request->filled('status')) {
+                    $filters['status'] = (string) $request->query('status');
+                }
             } else {
-                $filters = $request->only(['user_id', 'status', 'search']);
+                $filters = $request->only(['user_id', 'obat_id', 'status', 'search']);
             }
+            $filters['per_page'] = max(1, min(100, (int) ($request->query('per_page') ?? 15)));
 
             $reseps = $this->resepService->getAllResep($filters);
 
@@ -92,7 +100,7 @@ class ResepController extends Controller
         try {
             $user = $request->user();
 
-            if (!in_array($user->role, ['pembeli', 'staf'], true)) {
+            if (! in_array($user->role, ['pembeli', 'staf'], true)) {
                 return response()->json([
                     'status' => 'error',
                     'message' => 'Akses ditolak. Hanya pembeli atau staf yang dapat melihat detail resep.',
@@ -118,6 +126,64 @@ class ResepController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'Gagal mengambil detail resep.',
+            ], 500);
+        }
+    }
+
+    /**
+     * GET /api/resep/{id}/foto — Sajikan foto resep dokter dari penyimpanan private
+     * hanya untuk pemilik resep atau staf apotek yang berwenang.
+     */
+    public function showPhoto(Request $request, int $id)
+    {
+        try {
+            $user = $request->user();
+
+            if (! $user || ! in_array($user->role, ['pembeli', 'staf'], true)) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Akses ditolak. Hanya pemilik resep atau staf yang dapat melihat foto resep.',
+                ], 403);
+            }
+
+            $resep = $this->resepService->getResepById($id);
+
+            if ($user->role === 'pembeli' && (int) $resep->user_id !== (int) $user->id) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Anda tidak memiliki akses ke foto resep ini.',
+                ], 403);
+            }
+
+            $resolved = $this->imageUploadService->resolvePrivatePrescriptionFile($resep->foto_resep);
+            if ($resolved === null) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Foto resep tidak ditemukan.',
+                ], 404);
+            }
+
+            $response = response()->file($resolved['full_path'], [
+                'Content-Type' => $resolved['mime'],
+                'Content-Disposition' => 'inline; filename="resep-'.$resep->id.'.'.$resolved['extension'].'"',
+                'X-Content-Type-Options' => 'nosniff',
+                'Content-Security-Policy' => "default-src 'none'",
+            ]);
+            $response->setPrivate();
+            $response->setMaxAge(0);
+            $response->headers->addCacheControlDirective('no-store');
+            $response->headers->removeCacheControlDirective('public');
+
+            return $response;
+        } catch (ModelNotFoundException) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Resep tidak ditemukan.',
+            ], 404);
+        } catch (\Throwable) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal memuat foto resep.',
             ], 500);
         }
     }

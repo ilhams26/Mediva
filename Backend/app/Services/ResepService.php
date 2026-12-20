@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Obat;
 use App\Models\Resep;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
@@ -17,10 +18,14 @@ class ResepService
 
     public function getAllResep($filters = [])
     {
-        $query = Resep::with(['user', 'order', 'validator']);
+        $query = Resep::with(['user', 'obat', 'order', 'validator']);
 
         if (isset($filters['user_id'])) {
             $query->where('user_id', $filters['user_id']);
+        }
+
+        if (!empty($filters['obat_id'])) {
+            $query->where('obat_id', (int) $filters['obat_id']);
         }
 
         if (!empty($filters['status'])) {
@@ -35,16 +40,19 @@ class ResepService
 
             $query->where(function ($q) use ($operator, $pattern) {
                 $q->whereHas('user', fn ($u) => $u->where('username', $operator, $pattern)->orWhere('no_hp', $operator, $pattern))
+                    ->orWhereHas('obat', fn ($ob) => $ob->where('nama', $operator, $pattern))
                     ->orWhereHas('order', fn ($o) => $o->where('order_code', $operator, $pattern));
             });
         }
 
-        return $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate(15);
+        $perPage = max(1, min(100, (int) ($filters['per_page'] ?? 15)));
+
+        return $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate($perPage);
     }
 
     public function getResepById($id)
     {
-        return Resep::with(['user', 'order', 'validator'])->findOrFail($id);
+        return Resep::with(['user', 'obat', 'order', 'validator'])->findOrFail($id);
     }
 
     public function createResep(array $data)
@@ -52,6 +60,26 @@ class ResepService
         DB::beginTransaction();
 
         try {
+            $obatId = isset($data['obat_id']) ? (int) $data['obat_id'] : null;
+            if (!$obatId) {
+                throw ValidationException::withMessages([
+                    'obat_id' => ['Obat keras yang terkait dengan resep wajib dipilih.'],
+                ]);
+            }
+
+            $obat = Obat::where('id', $obatId)->where('is_active', true)->first();
+            if (!$obat) {
+                throw ValidationException::withMessages([
+                    'obat_id' => ['Obat tidak ditemukan atau tidak aktif.'],
+                ]);
+            }
+
+            if (strtolower((string) $obat->jenis) !== 'keras') {
+                throw ValidationException::withMessages([
+                    'obat_id' => ['Unggah resep hanya diperlukan untuk obat keras.'],
+                ]);
+            }
+
             if (!empty($data['order_id'])) {
                 $order = Order::findOrFail($data['order_id']);
                 if (
@@ -66,6 +94,7 @@ class ResepService
 
             $resep = Resep::create([
                 'user_id' => $data['user_id'],
+                'obat_id' => $obat->id,
                 'order_id' => $data['order_id'] ?? null,
                 'foto_resep' => $data['foto_resep'],
                 'status' => 'menunggu_validasi',
@@ -73,10 +102,10 @@ class ResepService
                 'validated_at' => null,
             ]);
 
-            Log::info('Resep created', ['resep_id' => $resep->id]);
+            Log::info('Resep created', ['resep_id' => $resep->id, 'obat_id' => $obat->id]);
 
             DB::commit();
-            return $resep->load(['user', 'order']);
+            return $resep->load(['user', 'obat', 'order']);
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error('Failed to create resep: ' . $e->getMessage());
@@ -89,10 +118,10 @@ class ResepService
         DB::beginTransaction();
 
         try {
-            $resep = Resep::findOrFail($id);
+            $resep = Resep::with(['obat', 'user', 'order'])->findOrFail($id);
 
             $validStatuses = ['disetujui', 'ditolak'];
-            if (!in_array($status, $validStatuses)) {
+            if (!in_array($status, $validStatuses, true)) {
                 throw new \InvalidArgumentException('Status harus disetujui atau ditolak');
             }
 
@@ -107,15 +136,17 @@ class ResepService
 
             Log::info('Resep validated', [
                 'resep_id' => $id,
+                'obat_id' => $resep->obat_id,
                 'status' => $status,
-                'validated_by' => $validatedBy
+                'validated_by' => $validatedBy,
             ]);
 
             DB::commit();
 
+            $resep->load(['user', 'obat', 'order', 'validator']);
             $this->notifikasiService->notifyResepValidated($resep);
 
-            return $resep->load(['user', 'order', 'validator']);
+            return $resep;
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error('Failed to validate resep: ' . $e->getMessage());
