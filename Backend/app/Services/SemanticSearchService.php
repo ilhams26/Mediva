@@ -707,17 +707,14 @@ class SemanticSearchService
 
         $activeModel = $this->activeEmbeddingModel();
 
-        // Pada SQLite (isolated test environment), lewati pemanggilan HTTP embedding apabila tabel kosong
-        // sehingga test lain yang tidak menyiapkan embedding tetap berjalan cepat tanpa HTTP call tambahan.
-        if ($driver === 'sqlite') {
-            $hasCompatibleRows = DB::table('obat_embeddings')
-                ->where('embedding_model', $activeModel)
-                ->whereNotNull('embedding')
-                ->exists();
 
-            if (! $hasCompatibleRows) {
-                return [];
-            }
+        $hasCompatibleRows = DB::table('obat_embeddings')
+            ->where('embedding_model', $activeModel)
+            ->whereNotNull('embedding')
+            ->exists();
+
+        if (! $hasCompatibleRows) {
+            return [];
         }
 
         $vector = $this->embedText($query, 'RETRIEVAL_QUERY');

@@ -471,7 +471,7 @@ export default function Pesanan() {
                     <th className="whitespace-nowrap px-4 py-3.5 text-left text-xs font-bold">Total</th>
                     <th className="whitespace-nowrap px-4 py-3.5 text-left text-xs font-bold">Pembayaran</th>
                     <th className="whitespace-nowrap px-4 py-3.5 text-left text-xs font-bold">Status</th>
-                    <th className="whitespace-nowrap px-4 py-3.5 text-left text-xs font-bold">Waktu</th>
+                    <th className="whitespace-nowrap px-4 py-3.5 text-center text-xs font-bold">Detail</th>
                     <th className="whitespace-nowrap px-4 py-3.5 text-center text-xs font-bold">Aksi</th>
                   </tr>
                 </thead>
@@ -496,6 +496,7 @@ export default function Pesanan() {
                       const canComplete = isMobile && order.status === 'siap_diambil';
                       const canCancel =
                         isMobile && (order.status === 'diproses' || order.status === 'siap_diambil');
+                      const hasAnyAction = canConfirmCash || canMarkReady || canComplete || canCancel;
 
                       return (
                         <tr key={order.id} className={`transition-colors ${getOrderRowTone(order)}`}>
@@ -541,69 +542,71 @@ export default function Pesanan() {
                           <td className="whitespace-nowrap px-4 py-3.5">
                             <StatusBadge status={order.status} />
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-600">
-                            {formatDateTime(order.created_at)}
+                          <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() => setDetailOrder(order)}
+                              title="Lihat detail pesanan"
+                              className="inline-flex h-8 w-[116px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-mediva-border-soft bg-white text-[11px] font-semibold text-mediva-primary transition hover:bg-mediva-page"
+                            >
+                              <EyeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>Detail</span>
+                            </button>
                           </td>
                           <td className="px-4 py-3.5">
-                            <div className="flex flex-wrap items-center justify-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setDetailOrder(order)}
-                                title="Lihat detail pesanan"
-                                className="inline-flex items-center gap-1 rounded-lg border border-mediva-border-soft bg-white px-2.5 py-1.5 text-[11px] font-semibold text-mediva-primary transition hover:bg-mediva-page"
-                              >
-                                <EyeIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Detail</span>
-                              </button>
+                            {hasAnyAction ? (
+                              <div className="flex flex-col items-center justify-center gap-1.5">
+                                {canConfirmCash && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPaymentConfirm(order)}
+                                    title="Konfirmasi pembayaran tunai diterima"
+                                    className="inline-flex h-8 w-[116px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
+                                  >
+                                    <BanknotesIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    <span>Bayar</span>
+                                  </button>
+                                )}
 
-                              {canConfirmCash && (
-                                <button
-                                  type="button"
-                                  onClick={() => openPaymentConfirm(order)}
-                                  title="Konfirmasi pembayaran tunai diterima"
-                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
-                                >
-                                  <BanknotesIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Bayar</span>
-                                </button>
-                              )}
+                                {canMarkReady && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openOrderStatusConfirm(order, 'siap_diambil')}
+                                    title="Ubah status menjadi Siap Diambil"
+                                    className="inline-flex h-8 w-[116px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-mediva-primary text-[11px] font-semibold text-white transition hover:bg-mediva-primary/90"
+                                  >
+                                    <CheckCircleIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    <span>Siap Diambil</span>
+                                  </button>
+                                )}
 
-                              {canMarkReady && (
-                                <button
-                                  type="button"
-                                  onClick={() => openOrderStatusConfirm(order, 'siap_diambil')}
-                                  title="Ubah status menjadi Siap Diambil"
-                                  className="inline-flex items-center gap-1 rounded-lg bg-mediva-primary px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-mediva-primary/90"
-                                >
-                                  <CheckCircleIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Siap Diambil</span>
-                                </button>
-                              )}
+                                {canComplete && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openOrderStatusConfirm(order, 'selesai')}
+                                    title="Tandai pesanan selesai"
+                                    className="inline-flex h-8 w-[116px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-green-600 text-[11px] font-semibold text-white transition hover:bg-green-700"
+                                  >
+                                    <CheckBadgeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    <span>Selesai</span>
+                                  </button>
+                                )}
 
-                              {canComplete && (
-                                <button
-                                  type="button"
-                                  onClick={() => openOrderStatusConfirm(order, 'selesai')}
-                                  title="Tandai pesanan selesai"
-                                  className="inline-flex items-center gap-1 rounded-lg bg-green-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-green-700"
-                                >
-                                  <CheckBadgeIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Selesai</span>
-                                </button>
-                              )}
-
-                              {canCancel && (
-                                <button
-                                  type="button"
-                                  onClick={() => openCancelConfirm(order)}
-                                  title="Batalkan pesanan"
-                                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] font-semibold text-red-600 transition hover:bg-red-100"
-                                >
-                                  <XCircleIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Batal</span>
-                                </button>
-                              )}
-                            </div>
+                                {canCancel && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openCancelConfirm(order)}
+                                    title="Batalkan pesanan"
+                                    className="inline-flex h-8 w-[116px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-red-200 bg-red-50 text-[11px] font-semibold text-red-600 transition hover:bg-red-100"
+                                  >
+                                    <XCircleIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    <span>Batal</span>
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="text-center text-[11px] text-slate-400">-</div>
+                            )}
                           </td>
                         </tr>
                       );
@@ -879,6 +882,12 @@ export default function Pesanan() {
                     {detailOrder.order_source === 'mobile'
                       ? `${detailOrder.user?.username ?? '-'} (${detailOrder.user?.no_hp ?? '-'})`
                       : detailOrder.created_by_user?.username ?? 'Staf'}
+                  </p>
+                </div>
+                <div className="col-span-2">
+                  <span className="text-slate-500">Waktu Pesanan</span>
+                  <p className="mt-0.5 font-semibold text-slate-800">
+                    {formatDateTime(detailOrder.created_at)}
                   </p>
                 </div>
               </div>
