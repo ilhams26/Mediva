@@ -62,6 +62,8 @@ class ResepController extends Controller
 
     public function store(CreateResepRequest $request)
     {
+        $storedPhotoPath = null;
+
         try {
             $user = $request->user();
 
@@ -75,10 +77,11 @@ class ResepController extends Controller
 
             $data = $request->validated();
             $data['user_id'] = $user->id;
-            $data['foto_resep'] = $this->imageUploadService->storeUploadedImage(
+            $storedPhotoPath = $this->imageUploadService->storeUploadedImage(
                 $request->file('foto_resep'),
                 'resep'
             );
+            $data['foto_resep'] = $storedPhotoPath;
 
             $resep = $this->resepService->createResep($data);
 
@@ -86,8 +89,22 @@ class ResepController extends Controller
                 ->response()
                 ->setStatusCode(201);
         } catch (ValidationException $e) {
+            if ($storedPhotoPath !== null) {
+                try {
+                    $this->imageUploadService->deleteStoredImage($storedPhotoPath);
+                } catch (\Throwable) {
+                }
+            }
+
             throw $e;
         } catch (\Exception $e) {
+            if ($storedPhotoPath !== null) {
+                try {
+                    $this->imageUploadService->deleteStoredImage($storedPhotoPath);
+                } catch (\Throwable) {
+                }
+            }
+
             return response()->json([
                 'status' => 'error',
                 'message' => 'Gagal membuat resep.',

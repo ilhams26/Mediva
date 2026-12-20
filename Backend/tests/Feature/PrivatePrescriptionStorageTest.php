@@ -10,11 +10,14 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Resep;
 use App\Models\User;
+use App\Services\ResepService;
 use App\Services\SecureImageUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
+use Mockery;
+use RuntimeException;
 use Tests\Concerns\UsesIsolatedTestDatabase;
 use Tests\TestCase;
 
@@ -263,5 +266,42 @@ class PrivatePrescriptionStorageTest extends TestCase
         $rbExit = Artisan::call('resep:migrate-private-photos', ['--rollback' => true]);
         $this->assertSame(0, $rbExit);
         $this->assertSame('storage/resep/legacy-resep.png', $resep->fresh()->foto_resep);
+    }
+
+    public function test_failed_resep_creation_cleans_up_uploaded_private_file(): void
+    {
+        $owner = User::factory()->create(['username' => 'pembeli_cleanup', 'role' => 'pembeli']);
+        $kat = Kategori::firstOrCreate(['nama' => 'Antibiotik']);
+        $obat = Obat::firstOrCreate(
+            ['nama' => 'Amoxicillin 500 mg'],
+            [
+                'kategori_id' => $kat->id,
+                'harga' => 25000,
+                'jenis' => 'keras',
+                'is_active' => true,
+            ]
+        );
+
+        $mockService = Mockery::mock(ResepService::class);
+        $mockService->shouldReceive('createResep')
+            ->once()
+            ->andThrow(new RuntimeException('Simulated DB error'));
+        $this->app->instance(ResepService::class, $mockService);
+
+        $file = UploadedFile::fake()->image('resep-gagal.png', 200, 200);
+
+        $response = $this->actingAs($owner, 'sanctum')
+            ->post('/api/resep', [
+                'obat_id' => $obat->id,
+                'foto_resep' => $file,
+            ], ['Accept' => 'application/json']);
+
+        $response->assertStatus(500);
+        $response->assertJson([
+            'status' => 'error',
+            'message' => 'Gagal membuat resep.',
+        ]);
+
+        $this->assertSame([], Storage::disk('private')->allFiles('resep'));
     }
 }

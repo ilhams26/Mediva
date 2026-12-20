@@ -1,11 +1,15 @@
 <?php
 
+use App\Http\Controllers\PaymentController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
 Route::get('/', function () {
     return view('welcome');
 });
+
+Route::get('/payment/finish', [PaymentController::class, 'redirectResult'])->name('payment.midtrans.finish');
+Route::get('/payment/error', [PaymentController::class, 'redirectResult'])->name('payment.midtrans.error');
 
 Route::get('/storage/{folder}/{filename}', function (string $folder, string $filename) {
     $relativePath = "{$folder}/{$filename}";
