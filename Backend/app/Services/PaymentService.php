@@ -59,11 +59,76 @@ class PaymentService
     }
 
     /**
+     * Ekstrak origin (`scheme://host[:port]`) dari URL valid.
+     */
+    private function extractOrigin(string $url): ?string
+    {
+        $trimmed = trim($url);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $parts = parse_url($trimmed);
+        if (! is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+            return null;
+        }
+
+        $scheme = strtolower((string) $parts['scheme']);
+        if (! in_array($scheme, ['http', 'https'], true)) {
+            return null;
+        }
+
+        $origin = $scheme . '://' . $parts['host'];
+        if (! empty($parts['port'])) {
+            $origin .= ':' . $parts['port'];
+        }
+
+        return $origin;
+    }
+
+    /**
+     * Tentukan URL callback redirect (`finish` & `error`) untuk Midtrans Snap.
+     * Prioritas:
+     * 1. Config eksplisit `midtrans.finish_url` / `midtrans.error_url`
+     * 2. Origin dari request API aktif (`$requestBaseUrl`)
+     * 3. Origin dari `midtrans.notification_url`
+     * 4. Origin dari `app.url`
+     *
+     * @return array<string, string>
+     */
+    private function resolveCallbackUrls(?string $requestBaseUrl = null): array
+    {
+        $origin = $this->extractOrigin((string) ($requestBaseUrl ?? ''))
+            ?? $this->extractOrigin((string) config('midtrans.notification_url', ''))
+            ?? $this->extractOrigin((string) config('app.url', ''));
+
+        $finishUrl = trim((string) config('midtrans.finish_url', ''));
+        if ($finishUrl === '' && $origin !== null) {
+            $finishUrl = $origin . '/payment/finish';
+        }
+
+        $errorUrl = trim((string) config('midtrans.error_url', ''));
+        if ($errorUrl === '' && $origin !== null) {
+            $errorUrl = $origin . '/payment/error';
+        }
+
+        $callbacks = [];
+        if ($finishUrl !== '') {
+            $callbacks['finish'] = $finishUrl;
+        }
+        if ($errorUrl !== '') {
+            $callbacks['error'] = $errorUrl;
+        }
+
+        return $callbacks;
+    }
+
+    /**
      * Buat transaksi Snap untuk order (jika belum dibayar).
      *
      * @return array{snap_token: string, redirect_url: string, transaction_id: string|null, status: string}
      */
-    public function initiate(Order $order): array
+    public function initiate(Order $order, ?string $requestBaseUrl = null): array
     {
         if ($order->payment_status === 'paid') {
             return [
@@ -93,7 +158,7 @@ class PaymentService
             ];
         }
 
-        $response = $this->createSnapToken($order);
+        $response = $this->createSnapToken($order, $requestBaseUrl);
 
         $transactionId = isset($response->transaction_id) ? (string) $response->transaction_id : null;
         $order->snap_token = (string) $response->token;
@@ -118,7 +183,7 @@ class PaymentService
     /**
      * Generate Midtrans Snap token untuk order.
      */
-    private function createSnapToken(Order $order)
+    private function createSnapToken(Order $order, ?string $requestBaseUrl = null)
     {
         $this->configureMidtrans(true);
 
@@ -151,6 +216,11 @@ class PaymentService
                 'duration' => $expiryMinutes,
             ],
         ];
+
+        $callbacks = $this->resolveCallbackUrls($requestBaseUrl);
+        if ($callbacks !== []) {
+            $transactionData['callbacks'] = $callbacks;
+        }
 
         $response = Snap::createTransaction($transactionData);
 

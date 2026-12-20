@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Services\PaymentService;
 use App\Traits\ApiResponse;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,7 +49,7 @@ class PaymentController extends Controller
         }
 
         try {
-            $result = $this->paymentService->initiate($order);
+            $result = $this->paymentService->initiate($order, $this->resolveRequestBaseUrl($request));
         } catch (\Exception $e) {
             Log::warning('Midtrans initiate failed', [
                 'order_id' => $order->id,
@@ -82,5 +83,55 @@ class PaymentController extends Controller
 
         // Selalu balas cepat (2xx) agar Midtrans tidak retry terus
         return response()->json(['status' => 'success'], 200);
+    }
+
+    /**
+     * GET /payment/finish & GET /payment/error — Halaman redirect setelah pembayaran Midtrans.
+     * Bersifat read-only/informasional (status akhir tetap diverifikasi melalui webhook).
+     */
+    public function redirectResult(Request $request): View
+    {
+        $orderCode = trim((string) $request->query('order_id', ''));
+        $orderCode = substr($orderCode, 0, 64);
+
+        $transactionStatus = strtolower(trim((string) $request->query('transaction_status', '')));
+        $statusCode = trim((string) $request->query('status_code', ''));
+        $isErrorRoute = $request->routeIs('payment.midtrans.error');
+
+        if ($isErrorRoute || in_array($transactionStatus, ['deny', 'cancel', 'expire', 'failure'], true)) {
+            $state = 'error';
+            $title = 'Pembayaran Belum Selesai';
+            $subtitle = 'Pembayaran dibatalkan atau belum berhasil diproses. Silakan kembali ke aplikasi Mediva untuk memeriksa status pesanan Anda.';
+        } elseif ($transactionStatus === 'pending' || $statusCode === '201') {
+            $state = 'pending';
+            $title = 'Menunggu Pembayaran';
+            $subtitle = 'Pembayaran Anda masih menunggu penyelesaian. Selesaikan pembayaran sebelum batas waktu berakhir, lalu cek status di aplikasi Mediva.';
+        } else {
+            $state = 'success';
+            $title = 'Pembayaran Berhasil';
+            $subtitle = 'Terima kasih, pembayaran Anda telah diterima. Silakan tutup halaman ini dan kembali ke aplikasi Mediva.';
+        }
+
+        return view('payment-result', [
+            'state' => $state,
+            'title' => $title,
+            'subtitle' => $subtitle,
+            'orderCode' => $orderCode,
+        ]);
+    }
+
+    /**
+     * Resolve origin URL request aktif dengan dukungan header reverse proxy HTTPS (ngrok, dll.).
+     */
+    private function resolveRequestBaseUrl(Request $request): string
+    {
+        $baseUrl = $request->getSchemeAndHttpHost();
+        $forwardedProto = strtolower(trim(explode(',', (string) $request->headers->get('X-Forwarded-Proto', ''))[0]));
+
+        if ($forwardedProto === 'https' && str_starts_with($baseUrl, 'http://')) {
+            $baseUrl = 'https://' . substr($baseUrl, 7);
+        }
+
+        return rtrim($baseUrl, '/');
     }
 }

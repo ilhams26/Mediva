@@ -144,12 +144,39 @@ class ObatService
         $pattern = '%' . $escaped . '%';
         $prefixPattern = $escaped . '%';
 
-        $query->where(function ($q) use ($operator, $pattern, $semanticIds) {
+        // Ekstrak kata kunci bermakna (buang stopword seperti "obat", "untuk", dll.) agar
+        // fallback keyword tetap akurat untuk frasa keluhan seperti "obat sakit kepala".
+        $stopwords = [
+            'obat', 'yang', 'dan', 'untuk', 'buat', 'cari', 'mau', 'beli',
+            'ada', 'apa', 'saya', 'ini', 'itu', 'dengan', 'dari', 'tidak',
+            'atau', 'pada', 'ke', 'di', 'nya', 'tolong',
+        ];
+        $rawTokens = preg_split('/[^a-zA-Z0-9]+/u', mb_strtolower($keyword)) ?: [];
+        $meaningfulTokens = array_values(array_unique(array_filter(
+            $rawTokens,
+            static fn (string $token): bool => mb_strlen($token) >= 2 && ! in_array($token, $stopwords, true)
+        )));
+
+        $query->where(function ($q) use ($operator, $pattern, $semanticIds, $meaningfulTokens) {
             $q->where('nama', $operator, $pattern)
                 ->orWhere('deskripsi', $operator, $pattern)
                 ->orWhereHas('kategori', fn ($kat) => $kat->where('nama', $operator, $pattern));
 
-            if (!empty($semanticIds)) {
+            if (! empty($meaningfulTokens)) {
+                $q->orWhere(function ($tokenQuery) use ($operator, $meaningfulTokens) {
+                    foreach ($meaningfulTokens as $token) {
+                        $tokenEscaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $token);
+                        $tokenPattern = '%' . $tokenEscaped . '%';
+                        $tokenQuery->where(function ($fieldQuery) use ($operator, $tokenPattern) {
+                            $fieldQuery->where('nama', $operator, $tokenPattern)
+                                ->orWhere('deskripsi', $operator, $tokenPattern)
+                                ->orWhereHas('kategori', fn ($kat) => $kat->where('nama', $operator, $tokenPattern));
+                        });
+                    }
+                });
+            }
+
+            if (! empty($semanticIds)) {
                 $q->orWhereIn('obats.id', $semanticIds);
             }
         });

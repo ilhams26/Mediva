@@ -531,4 +531,91 @@ class OrderAndAuthorizationRulesTest extends TestCase
         $this->assertNotNull($route);
         $this->assertSame('storage/{folder}/{filename}', $route->uri());
     }
+
+    public function test_payment_service_initiate_includes_midtrans_redirect_callbacks(): void
+    {
+        require_once base_path('vendor/midtrans/midtrans-php/tests/MT_Tests.php');
+
+        config([
+            'midtrans.server_key' => 'Mid-server-callback-test',
+            'midtrans.client_key' => 'Mid-client-callback-test',
+            'midtrans.is_production' => false,
+            'midtrans.notification_url' => 'https://notif.mediva.test/api/payment/midtrans/callback',
+            'midtrans.finish_url' => '',
+            'midtrans.error_url' => '',
+        ]);
+
+        $orderServiceMock = Mockery::mock(OrderService::class);
+        $paymentService = new PaymentService($orderServiceMock);
+
+        $makeOrder = static function (string $code): Order {
+            $order = new class extends Order {
+                public function save(array $options = []): bool
+                {
+                    return true;
+                }
+            };
+            $order->order_code = $code;
+            $order->total_harga = 18000;
+            $order->payment_status = 'unpaid';
+            $order->setRelation('user', new User(['username' => 'rina', 'no_hp' => '081234567890']));
+
+            return $order;
+        };
+
+        \Midtrans\MT_Tests::$stubHttp = true;
+        \Midtrans\MT_Tests::$stubHttpStatus = ['http_code' => 201];
+        \Midtrans\MT_Tests::$stubHttpResponse = json_encode([
+            'token' => 'snap-token-cb-1',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/snap-token-cb-1',
+        ]);
+
+        try {
+            // 1. Menggunakan origin dari request aktif jika config finish_url/error_url kosong
+            $paymentService->initiate($makeOrder('ORD-20261221-001'), 'https://api-demo.ngrok-free.dev');
+            $payload = \Midtrans\MT_Tests::$lastHttpRequest['data_hash'] ?? [];
+            $this->assertSame('https://api-demo.ngrok-free.dev/payment/finish', $payload['callbacks']['finish'] ?? null);
+            $this->assertSame('https://api-demo.ngrok-free.dev/payment/error', $payload['callbacks']['error'] ?? null);
+
+            // 2. Fallback ke origin notification_url saat requestBaseUrl tidak diberikan
+            \Midtrans\MT_Tests::$lastHttpRequest = null;
+            $paymentService->initiate($makeOrder('ORD-20261221-002'));
+            $fallbackPayload = \Midtrans\MT_Tests::$lastHttpRequest['data_hash'] ?? [];
+            $this->assertSame('https://notif.mediva.test/payment/finish', $fallbackPayload['callbacks']['finish'] ?? null);
+            $this->assertSame('https://notif.mediva.test/payment/error', $fallbackPayload['callbacks']['error'] ?? null);
+
+            // 3. Menghormati override eksplisit MIDTRANS_FINISH_URL & MIDTRANS_ERROR_URL
+            config([
+                'midtrans.finish_url' => 'https://kelompok9.my.id/payment/finish',
+                'midtrans.error_url' => 'https://kelompok9.my.id/payment/error',
+            ]);
+            \Midtrans\MT_Tests::$lastHttpRequest = null;
+            $paymentService->initiate($makeOrder('ORD-20261221-003'), 'https://api-demo.ngrok-free.dev');
+            $overridePayload = \Midtrans\MT_Tests::$lastHttpRequest['data_hash'] ?? [];
+            $this->assertSame('https://kelompok9.my.id/payment/finish', $overridePayload['callbacks']['finish'] ?? null);
+            $this->assertSame('https://kelompok9.my.id/payment/error', $overridePayload['callbacks']['error'] ?? null);
+        } finally {
+            \Midtrans\MT_Tests::reset();
+        }
+    }
+
+    public function test_midtrans_redirect_result_routes_render_mediva_status_page_safely(): void
+    {
+        $finishResponse = $this->get('/payment/finish?order_id=ORD-20261221-001&status_code=200&transaction_status=settlement');
+        $finishResponse->assertOk();
+        $finishResponse->assertSee('Pembayaran Berhasil');
+        $finishResponse->assertSee('ORD-20261221-001');
+        $finishResponse->assertSee('Terima kasih, pembayaran Anda telah diterima. Silakan tutup halaman ini dan kembali ke aplikasi Mediva.');
+        $finishResponse->assertDontSee('Status pembayaran akan otomatis diperbarui');
+        $finishResponse->assertSee('checkmark-path', false);
+
+        $pendingResponse = $this->get('/payment/finish?order_id=ORD-20261221-002&status_code=201&transaction_status=pending');
+        $pendingResponse->assertOk();
+        $pendingResponse->assertSee('Menunggu Pembayaran');
+
+        $errorResponse = $this->get('/payment/error?order_id=<script>alert(1)</script>&transaction_status=cancel');
+        $errorResponse->assertOk();
+        $errorResponse->assertSee('Pembayaran Belum Selesai');
+        $errorResponse->assertDontSee('<script>alert(1)</script>', false);
+    }
 }
