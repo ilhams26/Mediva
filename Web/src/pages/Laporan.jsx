@@ -12,7 +12,6 @@ import { ModalPortal } from "../components/ModalPortal";
 import { useAuth } from "../hooks/useAuth";
 import { useToast } from "../hooks/useToast";
 import { getStockReport, getAdminSalesReport } from "../services/reportService";
-import { exportInventoryToExcel, exportInventoryToPdf } from "../utils/exportUtils";
 import { extractApiError } from "../utils/errorHelper";
 
 const formatRupiah = (val) => `Rp ${Math.round(Number(val) || 0).toLocaleString("id-ID")}`;
@@ -182,6 +181,10 @@ export function Laporan() {
       : `Laporan_Stok_Mediva_${todayStr}`;
 
     try {
+      const { exportInventoryToExcel, exportInventoryToPdf } = await import(
+        "../utils/exportUtils"
+      );
+
       if (exportModal === "excel") {
         await exportInventoryToExcel({
           data,
@@ -191,7 +194,7 @@ export function Laporan() {
         });
         toast.success("Laporan Excel berhasil diunduh.");
       } else {
-        exportInventoryToPdf({
+        await exportInventoryToPdf({
           data,
           roleName,
           fileName: `${baseName}.pdf`,

@@ -14,7 +14,6 @@ class KategoriSeeder extends Seeder
     {
         $kategoris = [
             ['nama' => 'Obat Bebas'],
-            ['nama' => 'Obat Bebas Terbatas'],
             ['nama' => 'Obat Keras'],
             ['nama' => 'Vitamin & Suplemen'],
             ['nama' => 'Herbal & Tradisional'],
