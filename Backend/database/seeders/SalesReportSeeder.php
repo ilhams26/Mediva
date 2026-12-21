@@ -17,8 +17,6 @@ class SalesReportSeeder extends Seeder
         $staf = User::where('role', 'staf')->first() ?? User::first();
         $kat = Kategori::first();
 
-        // 1. Pastikan Obat-obat di mockup ada
-        // Paracetamol 500mg (harga 5000)
         $pct = Obat::firstOrCreate(['nama' => 'Paracetamol 500mg'], [
             'kategori_id' => $kat?->id ?? 1,
             'deskripsi' => 'Analgesik dan antipiretik',
@@ -50,7 +48,6 @@ class SalesReportSeeder extends Seeder
             'jumlah_sisa' => 499,
         ]);
 
-        // alpara (harga 14000)
         $alpara = Obat::firstOrCreate(['nama' => 'alpara'], [
             'kategori_id' => $kat?->id ?? 1,
             'deskripsi' => 'Obat flu, batuk, dan demam',
@@ -66,8 +63,6 @@ class SalesReportSeeder extends Seeder
             'jumlah_sisa' => 5000,
         ]);
 
-        // 2. Buat Transaksi Penjualan yang persis dengan mockup:
-        // Transaksi 1: 27-04-2026 14:43 | Paracetamol 500mg | Qty: 5 | Rp 25.000
         $order1 = Order::firstOrCreate(
             ['order_code' => 'ORD-20260427-001'],
             [
@@ -89,8 +84,6 @@ class SalesReportSeeder extends Seeder
                 'created_at' => '2026-04-27 14:43:00',
             ]
         );
-
-        // Transaksi 2: 18-05-2026 11:27 | OBH Combi | Qty: 1 | Rp 12.000
         $order2 = Order::firstOrCreate(
             ['order_code' => 'ORD-20260518-002'],
             [
@@ -113,7 +106,7 @@ class SalesReportSeeder extends Seeder
             ]
         );
 
-        // Transaksi 3: 06-06-2026 15:54 | alpara | Qty: 20 | Rp 280.000
+        // Transaksi 3
         $order3 = Order::firstOrCreate(
             ['order_code' => 'ORD-20260606-003'],
             [
@@ -136,7 +129,7 @@ class SalesReportSeeder extends Seeder
             ]
         );
 
-        // Transaksi 4: 06-06-2026 16:17 | Paracetamol 500mg | Qty: 1 | Rp 5.000
+        // Transaksi 4 
         $order4 = Order::firstOrCreate(
             ['order_code' => 'ORD-20260606-004'],
             [

@@ -1,8 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-
-/**
- * Animasi angka count-up halus (ease-out cubic) dari nilai sebelumnya ke target baru.
- */
 export function useCountUp(targetValue, { duration = 700, enabled = true } = {}) {
   const numericTarget = Number(targetValue);
   const isValidNumber = Number.isFinite(numericTarget);

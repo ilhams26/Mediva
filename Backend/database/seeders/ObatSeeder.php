@@ -10,10 +10,6 @@ use Illuminate\Support\Facades\Storage;
 
 class ObatSeeder extends Seeder
 {
-    /**
-     * Salin gambar seed dari `database/seeders/assets/obat/` ke disk `public`
-     * menggunakan nama file ter-hash deterministik (SHA-256) agar aman & idempoten.
-     */
     private function syncSeededImage(?string $slug): ?string
     {
         if (! $slug) {
@@ -73,7 +69,7 @@ class ObatSeeder extends Seeder
         $katHerbal = Kategori::where('nama', 'Herbal & Tradisional')->first()?->id ?? 4;
 
         $daftarObat = [
-            // ── 15 Data Obat Utama ─────────────────────────────────────────────
+            // 15 Data Obat 
             [
                 'kategori_id' => $katBebas,
                 'nama' => 'Paracetamol 500 mg',
@@ -84,7 +80,7 @@ class ObatSeeder extends Seeder
                 'stok_minimum' => 20,
                 'is_active' => true,
                 'batches' => [
-                    ['batch_number' => 'PCT-2026-A1', 'expired_date' => '2026-12-15', 'jumlah_awal' => 50, 'jumlah_sisa' => 50],
+                    ['batch_number' => 'PCT-2026-A1', 'expired_date' => '2026-12-31', 'jumlah_awal' => 50, 'jumlah_sisa' => 50],
                     ['batch_number' => 'PCT-2027-B2', 'expired_date' => '2027-08-20', 'jumlah_awal' => 100, 'jumlah_sisa' => 100],
                 ],
             ],
@@ -98,7 +94,7 @@ class ObatSeeder extends Seeder
                 'stok_minimum' => 15,
                 'is_active' => true,
                 'batches' => [
-                    ['batch_number' => 'IBU-2026-01', 'expired_date' => '2026-11-30', 'jumlah_awal' => 40, 'jumlah_sisa' => 40],
+                    ['batch_number' => 'IBU-2026-01', 'expired_date' => '2026-12-30', 'jumlah_awal' => 40, 'jumlah_sisa' => 40],
                     ['batch_number' => 'IBU-2027-02', 'expired_date' => '2027-06-15', 'jumlah_awal' => 80, 'jumlah_sisa' => 80],
                 ],
             ],
@@ -112,7 +108,7 @@ class ObatSeeder extends Seeder
                 'stok_minimum' => 20,
                 'is_active' => true,
                 'batches' => [
-                    ['batch_number' => 'AMX-2026-11', 'expired_date' => '2026-10-31', 'jumlah_awal' => 60, 'jumlah_sisa' => 60],
+                    ['batch_number' => 'AMX-2026-11', 'expired_date' => '2027-04-30', 'jumlah_awal' => 60, 'jumlah_sisa' => 60],
                     ['batch_number' => 'AMX-2027-12', 'expired_date' => '2027-09-10', 'jumlah_awal' => 100, 'jumlah_sisa' => 100],
                 ],
             ],
@@ -139,7 +135,7 @@ class ObatSeeder extends Seeder
                 'stok_minimum' => 25,
                 'is_active' => true,
                 'batches' => [
-                    ['batch_number' => 'ATD-2026-05', 'expired_date' => '2026-12-01', 'jumlah_awal' => 100, 'jumlah_sisa' => 100],
+                    ['batch_number' => 'ATD-2026-05', 'expired_date' => '2027-03-01', 'jumlah_awal' => 100, 'jumlah_sisa' => 100],
                     ['batch_number' => 'ATD-2027-08', 'expired_date' => '2027-11-20', 'jumlah_awal' => 100, 'jumlah_sisa' => 100],
                 ],
             ],
@@ -166,7 +162,7 @@ class ObatSeeder extends Seeder
                 'stok_minimum' => 30,
                 'is_active' => true,
                 'batches' => [
-                    ['batch_number' => 'VTC-2026-99', 'expired_date' => '2026-11-15', 'jumlah_awal' => 70, 'jumlah_sisa' => 70],
+                    ['batch_number' => 'VTC-2026-99', 'expired_date' => '2027-09-15', 'jumlah_awal' => 70, 'jumlah_sisa' => 70],
                     ['batch_number' => 'VTC-2027-01', 'expired_date' => '2027-10-10', 'jumlah_awal' => 120, 'jumlah_sisa' => 120],
                 ],
             ],
@@ -246,7 +242,7 @@ class ObatSeeder extends Seeder
                 'stok_minimum' => 50,
                 'is_active' => true,
                 'batches' => [
-                    ['batch_number' => 'ORL-2026-07', 'expired_date' => '2026-11-20', 'jumlah_awal' => 150, 'jumlah_sisa' => 150],
+                    ['batch_number' => 'ORL-2026-07', 'expired_date' => '2027-11-20', 'jumlah_awal' => 150, 'jumlah_sisa' => 150],
                     ['batch_number' => 'ORL-2028-01', 'expired_date' => '2028-01-15', 'jumlah_awal' => 200, 'jumlah_sisa' => 200],
                 ],
             ],
@@ -273,7 +269,7 @@ class ObatSeeder extends Seeder
                 'stok_minimum' => 20,
                 'is_active' => true,
                 'batches' => [
-                    ['batch_number' => 'DEX-2026-10', 'expired_date' => '2026-12-10', 'jumlah_awal' => 60, 'jumlah_sisa' => 60],
+                    ['batch_number' => 'DEX-2026-10', 'expired_date' => '2027-12-10', 'jumlah_awal' => 60, 'jumlah_sisa' => 60],
                     ['batch_number' => 'DEX-2027-11', 'expired_date' => '2027-10-25', 'jumlah_awal' => 100, 'jumlah_sisa' => 100],
                 ],
             ],

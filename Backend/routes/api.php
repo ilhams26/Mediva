@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/health', [HealthController::class, 'check'])->name('health');
 
-// Product Catalog — Katalog publik (akses tanpa auth khusus; untuk pembeli & staf/admin)
+// Product Catalog
 Route::get('/katalog/kategoris', [KategoriController::class, 'index'])->name('katalog.kategoris');
 Route::get('/katalog/obats', [ObatController::class, 'catalogIndex'])->name('katalog.obats');
 Route::get('/katalog/obats/{id}', [ObatController::class, 'catalogShow'])->name('katalog.obats.show');
@@ -127,7 +127,7 @@ Route::middleware('auth:sanctum')->group(function () {
             ->middleware('role:pembeli,staf');
     });
 
-    // Resep (Upload khusus pembeli; lihat pembeli/staf; validasi khusus staf)
+    // Resep
     Route::prefix('resep')->group(function () {
         Route::get('/', [ResepController::class, 'index'])
             ->middleware('role:pembeli,staf')
@@ -167,7 +167,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/{id}', [KategoriController::class, 'destroy'])->name('kategoris.destroy');
     });
 
-    // Stock & Batch Management — STAF ONLY (Admin dilarang mengakses operasional stok)
+    // Stock & Batch Management
     Route::middleware('role:staf')->prefix('batches')->group(function () {
         Route::get('/', [BatchController::class, 'index'])->name('batches.index');
         Route::get('/{id}', [BatchController::class, 'show'])->name('batches.show');
@@ -192,5 +192,5 @@ Route::middleware('auth:sanctum')->group(function () {
         ->name('kasir.transaksi');
 });
 
-// PAYMENT WEBHOOK — Midtrans notification (signature-based, no auth user)
+// PAYMENT WEBHOOK 
 Route::post('/payment/midtrans/callback', [PaymentController::class, 'callback'])->name('payment.midtrans.callback');
