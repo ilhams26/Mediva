@@ -83,8 +83,7 @@ class ObatController extends Controller
     }
 
     /**
-     * GET /api/katalog/obats — Katalog publik obat (hanya is_active = true),
-     * support search & filter (nama, kategori, jenis).
+     * GET /api/katalog/obats 
      */
     public function catalogIndex(Request $request): JsonResponse
     {

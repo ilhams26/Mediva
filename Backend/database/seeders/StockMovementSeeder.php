@@ -17,7 +17,7 @@ class StockMovementSeeder extends Seeder
         $admin = User::where('role', 'admin')->first() ?? $staf;
         $kategori = Kategori::first();
 
-        // 1. Pastikan Sanmol Sirup tersedia (sesuai gambar mockup)
+        // 1
         $sanmol = Obat::firstOrCreate(['nama' => 'Sanmol Sirup'], [
             'kategori_id' => $kategori?->id ?? 1,
             'deskripsi' => 'Sirup penurun panas dan pereda nyeri untuk anak.',
@@ -49,7 +49,6 @@ class StockMovementSeeder extends Seeder
             ]
         );
 
-        // 2. Hubungkan SEMUA batch yang ada di database ke pergerakan_stok
         $allBatches = Batch::with('obat')->get();
 
         foreach ($allBatches as $batch) {

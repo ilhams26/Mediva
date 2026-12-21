@@ -6,8 +6,7 @@ const api = axios.create({
     "Content-Type": "application/json",
     Accept: "application/json",
   },
-  // Koneksi ke Supabase bisa lambat (DNS/network), beri ruang lebih dari 8 detik
-  timeout: 30000,
+  timeout: 20000,
   withCredentials: false,
 });
 

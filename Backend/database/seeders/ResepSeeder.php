@@ -8,9 +8,7 @@ use Illuminate\Database\Seeder;
 
 class ResepSeeder extends Seeder
 {
-    /**
-     * Seed 1 data resep dummy berstatus menunggu_validasi untuk pengujian UI Validasi Resep.
-     */
+
     public function run(): void
     {
         $pembeli = User::where('role', 'pembeli')->orderBy('id')->first();

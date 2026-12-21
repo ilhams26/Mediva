@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/health', [HealthController::class, 'check'])->name('health');
 
-// Product Catalog — Katalog publik (akses tanpa auth khusus; untuk pembeli & staf/admin)
+// Product Catalog
 Route::get('/katalog/kategoris', [KategoriController::class, 'index'])->name('katalog.kategoris');
 Route::get('/katalog/obats', [ObatController::class, 'catalogIndex'])->name('katalog.obats');
 Route::get('/katalog/obats/{id}', [ObatController::class, 'catalogShow'])->name('katalog.obats.show');
@@ -127,7 +127,7 @@ Route::middleware('auth:sanctum')->group(function () {
             ->middleware('role:pembeli,staf');
     });
 
-    // Resep (Upload khusus pembeli; lihat pembeli/staf; validasi khusus staf)
+    // Resep
     Route::prefix('resep')->group(function () {
         Route::get('/', [ResepController::class, 'index'])
             ->middleware('role:pembeli,staf')
