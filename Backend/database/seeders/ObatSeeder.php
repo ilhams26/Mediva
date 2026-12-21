@@ -413,7 +413,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katHerbal,
                 'nama' => 'Lelap 4 Kaplet',
-                'asset_slug' => 'lelap-4-kaplet',
+                'asset_slug' => 'lelap',
                 'deskripsi' => 'Obat herbal dengan ekstrak akar valerian, biji pala, dan eleutherococcus untuk membantu meringankan gangguan tidur atau insomnia ringan.',
                 'harga' => 12000.00,
                 'jenis' => 'biasa',
@@ -426,7 +426,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katTerbatas,
                 'nama' => 'Antimo 10 Tablet',
-                'asset_slug' => 'antimo-10-tablet',
+                'asset_slug' => 'antimo',
                 'deskripsi' => 'Obat anti mabuk perjalanan mengandung dimenhydrinate untuk mencegah dan meredakan mual, muntah, dan pusing saat berkendara.',
                 'harga' => 7000.00,
                 'jenis' => 'biasa',
@@ -439,7 +439,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katHerbal,
                 'nama' => 'Minyak Kayu Putih Cap Lang 60 ml',
-                'asset_slug' => 'minyak-kayu-putih-cap-lang-60ml',
+                'asset_slug' => 'minyakKayuPutih',
                 'deskripsi' => 'Minyak gosok herbal alami untuk membantu menghangatkan tubuh, meredakan perut kembung, masuk angin, mual, dan gatal akibat gigitan serangga.',
                 'harga' => 25000.00,
                 'jenis' => 'biasa',
@@ -452,7 +452,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katBebas,
                 'nama' => 'Hansaplast Plester Luka 10 Lembar',
-                'asset_slug' => 'hansaplast-plester-luka-10',
+                'asset_slug' => 'hansaplash',
                 'deskripsi' => 'Plester perekat elastis dengan bantalan antiseptik untuk melindungi luka gores, luka lecet, dan luka kecil dari kotoran serta bakteri.',
                 'harga' => 9500.00,
                 'jenis' => 'biasa',
@@ -465,7 +465,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katVitamin,
                 'nama' => 'Imboost Force 10 Kaplet',
-                'asset_slug' => 'imboost-force-10-kaplet',
+                'asset_slug' => 'imBOOST',
                 'deskripsi' => 'Suplemen daya tahan tubuh dengan echinacea purpurea, black elderberry, dan zinc picolinate untuk membantu menjaga imunitas dan pemulihan.',
                 'harga' => 89000.00,
                 'jenis' => 'biasa',
@@ -491,7 +491,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katVitamin,
                 'nama' => 'Sangobion 10 Kapsul',
-                'asset_slug' => 'sangobion-10-kapsul',
+                'asset_slug' => 'sangobion',
                 'deskripsi' => 'Suplemen penambah darah dengan zat besi, asam folat, vitamin B12, dan mineral untuk mencegah serta mengatasi gejala anemia seperti lemas dan pusing.',
                 'harga' => 24000.00,
                 'jenis' => 'biasa',
@@ -504,7 +504,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katKeras,
                 'nama' => 'Asam Mefenamat 500 mg',
-                'asset_slug' => 'asam-mefenamat-500mg',
+                'asset_slug' => 'asam-mefenamat',
                 'deskripsi' => 'Obat pereda nyeri golongan OAINS untuk mengatasi sakit gigi berat, nyeri haid, nyeri otot, dan nyeri pasca tindakan. Wajib resep dokter.',
                 'harga' => 10000.00,
                 'jenis' => 'keras',
@@ -517,7 +517,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katKeras,
                 'nama' => 'Amlodipine 5 mg',
-                'asset_slug' => 'amlodipine-5mg',
+                'asset_slug' => 'amlodipine',
                 'deskripsi' => 'Obat antihipertensi golongan penghambat kanal kalsium untuk menurunkan tekanan darah tinggi dan menjaga kesehatan jantung. Wajib resep dokter.',
                 'harga' => 12000.00,
                 'jenis' => 'keras',
@@ -530,7 +530,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katKeras,
                 'nama' => 'Loratadine 10 mg',
-                'asset_slug' => 'loratadine-10mg',
+                'asset_slug' => 'loratadine',
                 'deskripsi' => 'Antihistamin generasi kedua yang tidak menyebabkan kantuk untuk meredakan gejala alergi seperti bersin, hidung berair, gatal, dan biduran. Wajib resep dokter.',
                 'harga' => 14000.00,
                 'jenis' => 'keras',

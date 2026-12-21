@@ -346,7 +346,7 @@ class OrderService
 
     private function generateOrderCode(): string
     {
-        $date = now()->format('Ymd');
+        $date = now()->format('md');
         $prefix = "ORD-{$date}-";
 
         $lastOrder = Order::where('order_code', 'LIKE', "{$prefix}%")
