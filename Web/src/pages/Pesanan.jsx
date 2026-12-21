@@ -489,11 +489,14 @@ export default function Pesanan() {
                       const isMobile = order.order_source === 'mobile';
                       const canConfirmCash =
                         isMobile &&
-                        order.status === 'diproses' &&
+                        (order.status === 'diproses' || order.status === 'siap_diambil') &&
                         order.payment_status === 'unpaid' &&
                         order.metode_pembayaran === 'cash';
                       const canMarkReady = isMobile && order.status === 'diproses';
-                      const canComplete = isMobile && order.status === 'siap_diambil';
+                      const canComplete =
+                        isMobile &&
+                        order.status === 'siap_diambil' &&
+                        order.payment_status === 'paid';
                       const canCancel =
                         isMobile && (order.status === 'diproses' || order.status === 'siap_diambil');
                       const hasAnyAction = canConfirmCash || canMarkReady || canComplete || canCancel;

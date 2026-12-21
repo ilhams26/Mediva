@@ -439,6 +439,12 @@ class OrderService
         $order = Order::findOrFail($orderId);
         $this->validateStatusTransition($order->status, $newStatus);
 
+        if ($newStatus === 'selesai' && $order->payment_status !== 'paid') {
+            throw ValidationException::withMessages([
+                'payment_status' => ['Pesanan belum lunas tidak dapat diselesaikan. Konfirmasi pembayaran terlebih dahulu.'],
+            ]);
+        }
+
         $order->status = $newStatus;
         if ($newStatus === 'selesai') {
             $order->completed_at = now();

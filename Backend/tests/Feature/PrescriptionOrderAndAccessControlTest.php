@@ -564,4 +564,48 @@ class PrescriptionOrderAndAccessControlTest extends TestCase
         $this->assertDatabaseHas('resep', ['id' => $resepA->id, 'order_id' => $orderId]);
         $this->assertDatabaseHas('resep', ['id' => $resepB->id, 'order_id' => $orderId]);
     }
+
+    public function test_unpaid_cash_order_cannot_be_completed_until_payment_confirmed_at_siap_diambil(): void
+    {
+        $pembeli = User::factory()->create(['username' => 'pembeli_cod', 'role' => 'pembeli']);
+        $staf = User::factory()->create(['username' => 'staf_cod', 'role' => 'staf']);
+        $obat = $this->createObatWithStock('Paracetamol 500mg', 'biasa', 7000, 10);
+
+        $orderRes = $this->actingAs($pembeli, 'sanctum')
+            ->postJson('/api/orders', [
+                'order_source' => 'mobile',
+                'metode_pembayaran' => 'cash',
+                'items' => [['obat_id' => $obat->id, 'qty' => 1]],
+            ])
+            ->assertStatus(201);
+
+        $orderId = (int) $orderRes->json('data.id');
+
+        // Staf mengubah status diproses -> siap_diambil (masih unpaid)
+        $this->actingAs($staf, 'sanctum')
+            ->patchJson("/api/orders/{$orderId}/status", ['status' => 'siap_diambil'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'siap_diambil')
+            ->assertJsonPath('data.payment_status', 'unpaid');
+
+        // Menyelesaikan order yang belum lunas -> ditolak
+        $this->actingAs($staf, 'sanctum')
+            ->patchJson("/api/orders/{$orderId}/status", ['status' => 'selesai'])
+            ->assertStatus(400)
+            ->assertJsonPath('message', 'Pesanan belum lunas tidak dapat diselesaikan. Konfirmasi pembayaran terlebih dahulu.');
+
+        // Konfirmasi pembayaran tunai saat status siap_diambil -> berhasil (paid)
+        $this->actingAs($staf, 'sanctum')
+            ->postJson("/api/orders/{$orderId}/confirm-payment")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'siap_diambil')
+            ->assertJsonPath('data.payment_status', 'paid');
+
+        // Setelah lunas, pesanan siap_diambil -> selesai berhasil
+        $this->actingAs($staf, 'sanctum')
+            ->patchJson("/api/orders/{$orderId}/status", ['status' => 'selesai'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'selesai')
+            ->assertJsonPath('data.payment_status', 'paid');
+    }
 }
