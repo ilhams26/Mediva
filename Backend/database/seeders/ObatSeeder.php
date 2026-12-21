@@ -78,7 +78,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katBebas,
                 'nama' => 'Paracetamol 500 mg',
-                'asset_slug' => 'paracetamol-500mg',
+                'asset_slug' => 'paracetamol',
                 'deskripsi' => 'Analgesik dan antipiretik yang digunakan untuk meredakan demam, sakit kepala, sakit gigi, dan nyeri ringan hingga sedang.',
                 'harga' => 12000.00,
                 'jenis' => 'biasa',
@@ -92,7 +92,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katTerbatas,
                 'nama' => 'Ibuprofen 400 mg',
-                'asset_slug' => 'ibuprofen-400mg',
+                'asset_slug' => 'ibu-profen',
                 'deskripsi' => 'Obat antiinflamasi nonsteroid (OAINS) untuk mengurangi rasa sakit, radang, demam, dismenore, serta nyeri otot atau sendi.',
                 'harga' => 18000.00,
                 'jenis' => 'biasa',
@@ -106,7 +106,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katKeras,
                 'nama' => 'Amoxicillin 500 mg',
-                'asset_slug' => 'amoxicillin-500mg',
+                'asset_slug' => 'amoxcilin',
                 'deskripsi' => 'Antibiotik penisilin berspektrum luas untuk mengobati berbagai infeksi bakteri pada telinga, hidung, tenggorokan, saluran kemih, dan kulit. Memerlukan resep dokter.',
                 'harga' => 25000.00,
                 'jenis' => 'keras',
@@ -120,7 +120,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katKeras,
                 'nama' => 'Cetirizine 10 mg',
-                'asset_slug' => 'cetirizine-10mg',
+                'asset_slug' => 'citirezine',
                 'deskripsi' => 'Antihistamin generasi kedua untuk mengatasi gejala rinitis alergi, bersin-bersin, mata berair, hidung tersumbat, dan biduran (urtikaria).',
                 'harga' => 15000.00,
                 'jenis' => 'keras',
@@ -133,7 +133,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katBebas,
                 'nama' => 'Antasida Doen Tablet Kunyah',
-                'asset_slug' => 'antasida-doen-tablet-kunyah',
+                'asset_slug' => 'antasida',
                 'deskripsi' => 'Kombinasi aluminium hidroksida dan magnesium hidroksida untuk menetralkan asam lambung, meringankan sakit maag, nyeri ulu hati, dan kembung.',
                 'harga' => 9000.00,
                 'jenis' => 'biasa',
@@ -147,7 +147,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katBebas,
                 'nama' => 'Betadine Antiseptic Solution 30 ml',
-                'asset_slug' => 'betadine-antiseptic-30ml',
+                'asset_slug' => 'betadine',
                 'deskripsi' => 'Antiseptik luka dengan povidone-iodine 10% untuk mencegah infeksi pada luka iris, luka lecet, luka bakar ringan, dan khitanan.',
                 'harga' => 28000.00,
                 'jenis' => 'biasa',
@@ -160,7 +160,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katVitamin,
                 'nama' => 'Vitamin C 500 mg Tablet',
-                'asset_slug' => 'vitamin-c-500mg',
+                'asset_slug' => 'vitaminC-500mg',
                 'deskripsi' => 'Suplemen vitamin C (asam askorbat) untuk menjaga daya tahan tubuh, mempercepat pemulihan tubuh setelah sakit, dan antioksidan.',
                 'harga' => 15000.00,
                 'jenis' => 'biasa',
@@ -174,7 +174,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katVitamin,
                 'nama' => 'Vitamin D3 1000 IU',
-                'asset_slug' => 'vitamin-d3-1000iu',
+                'asset_slug' => 'vitamin_D3-1000-IU',
                 'deskripsi' => 'Suplemen vitamin D3 (cholecalciferol) untuk penyerapan kalsium, kesehatan tulang dan gigi, serta fungsi kekebalan tubuh yang optimal.',
                 'harga' => 35000.00,
                 'jenis' => 'biasa',
@@ -187,7 +187,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katVitamin,
                 'nama' => 'Curcuma Plus Sirup 120 ml',
-                'asset_slug' => 'curcuma-plus-sirup-120ml',
+                'asset_slug' => 'curcuma-plus-sirup',
                 'deskripsi' => 'Sirup multivitamin dengan ekstrak temulawak dan minyak ikan kod untuk membantu meningkatkan nafsu makan serta mendukung perkembangan anak.',
                 'harga' => 22000.00,
                 'jenis' => 'biasa',
@@ -200,7 +200,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katHerbal,
                 'nama' => 'Tolak Angin Cair Herbal',
-                'asset_slug' => 'tolak-angin-cair-herbal',
+                'asset_slug' => 'tolak_angin',
                 'deskripsi' => 'Obat herbal terstandar dengan ekstrak jahe, mint, adas, kayu ules, dan madu untuk meredakan masuk angin, perut mual, kembung, dan pusing.',
                 'harga' => 24000.00,
                 'jenis' => 'biasa',
@@ -214,7 +214,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katKeras,
                 'nama' => 'Omeprazole 20 mg',
-                'asset_slug' => 'omeprazole-20mg',
+                'asset_slug' => 'Omeprazole-20mg',
                 'deskripsi' => 'Obat golongan PPI (Proton Pump Inhibitor) yang bekerja menghambat sekresi asam lambung, efektif untuk GERD dan tukak lambung kronis.',
                 'harga' => 32000.00,
                 'jenis' => 'keras',
@@ -227,7 +227,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katKeras,
                 'nama' => 'Salbutamol 2 mg',
-                'asset_slug' => 'salbutamol-2mg',
+                'asset_slug' => 'salbutamol',
                 'deskripsi' => 'Bronkodilator kerja cepat untuk mengatasi bronkospasme pada asma bronkial, bronkitis kronis, dan emfisema. Memerlukan resep dokter.',
                 'harga' => 14000.00,
                 'jenis' => 'keras',
@@ -240,7 +240,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katBebas,
                 'nama' => 'Oralit Sachet',
-                'asset_slug' => 'oralit-sachet',
+                'asset_slug' => 'oralit',
                 'deskripsi' => 'Bubuk rehidrasi oral berisi campuran natrium klorida, kalium klorida, dan glukosa untuk mencegah serta mengatasi dehidrasi akibat diare dan muntaber.',
                 'harga' => 3000.00,
                 'jenis' => 'biasa',
@@ -254,7 +254,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katTerbatas,
                 'nama' => 'CTM (Chlorpheniramine Maleate) 4 mg',
-                'asset_slug' => 'ctm-4mg',
+                'asset_slug' => 'CTM(Chlorpheniramine Maleate)4 mg',
                 'deskripsi' => 'Antihistamin generasi pertama untuk mengatasi reaksi alergi seperti urtikaria, gatal-gatal pada kulit, bersin, dan hidung tersumbat. Menyebabkan kantuk.',
                 'harga' => 5000.00,
                 'jenis' => 'biasa',
@@ -267,7 +267,7 @@ class ObatSeeder extends Seeder
             [
                 'kategori_id' => $katKeras,
                 'nama' => 'Dexamethasone 0.5 mg',
-                'asset_slug' => 'dexamethasone-05mg',
+                'asset_slug' => 'Dexamethasone5mg',
                 'deskripsi' => 'Kortikosteroid potensi tinggi untuk mengatasi reaksi peradangan parah, penyakit alergi berat, penyakit rematik, dan imunosupresan. Wajib resep dokter.',
                 'harga' => 11000.00,
                 'jenis' => 'keras',
@@ -560,10 +560,19 @@ class ObatSeeder extends Seeder
                 $item
             );
 
-            // Isi foto pada obat lama hanya jika masih kosong agar tidak menimpa upload manual staf
-            if ($seededFoto !== null && empty($obat->foto)) {
-                $obat->foto = $seededFoto;
-                $obat->save();
+            // Isi foto pada obat lama jika kosong atau file lama di disk sudah tidak ada (broken path),
+            // tanpa menimpa foto upload manual staf yang masih aktif tersedia.
+            if ($seededFoto !== null) {
+                $currentFoto = (string) ($obat->foto ?? '');
+                $currentDiskPath = str_starts_with($currentFoto, 'storage/')
+                    ? substr($currentFoto, strlen('storage/'))
+                    : '';
+                $currentFileExists = $currentDiskPath !== '' && Storage::disk('public')->exists($currentDiskPath);
+
+                if ($currentFoto === '' || ! $currentFileExists) {
+                    $obat->foto = $seededFoto;
+                    $obat->save();
+                }
             }
 
             foreach ($batches as $batchData) {

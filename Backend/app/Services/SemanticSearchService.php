@@ -535,8 +535,11 @@ class SemanticSearchService
      *     dry_run: bool
      * }
      */
-    public function syncAllActiveObats(array $options = [], ?callable $onProgress = null): array
-    {
+    public function syncAllActiveObats(
+        array $options = [],
+        ?callable $onProgress = null,
+        ?callable $onItemProgress = null
+    ): array {
         $chunkSize = max(1, min(1000, (int) ($options['chunk_size'] ?? config('services.gemini.sync_chunk_size', 100))));
         $onlyMissing = (bool) ($options['only_missing'] ?? false);
         $dryRun = (bool) ($options['dry_run'] ?? false);
@@ -573,6 +576,7 @@ class SemanticSearchService
                 $force,
                 $delayMs,
                 $onProgress,
+                $onItemProgress,
                 &$stats,
                 &$apiCallsMade
             ): void {
@@ -595,6 +599,14 @@ class SemanticSearchService
 
                     if (! $shouldProcess) {
                         $stats['skipped']++;
+                        if ($onItemProgress !== null && ! $dryRun) {
+                            $onItemProgress([
+                                'index' => $stats['total'],
+                                'obat_id' => $obatId,
+                                'nama' => (string) $obat->nama,
+                                'outcome' => 'skipped',
+                            ]);
+                        }
 
                         continue;
                     }
@@ -625,12 +637,30 @@ class SemanticSearchService
                                 'reason' => $result['reason'],
                             ]);
                         }
+
+                        if ($onItemProgress !== null) {
+                            $onItemProgress([
+                                'index' => $stats['total'],
+                                'obat_id' => $obatId,
+                                'nama' => (string) $obat->nama,
+                                'outcome' => $result['status'],
+                            ]);
+                        }
                     } catch (\Throwable $e) {
                         $stats['failed']++;
                         $stats['failed_ids'][] = $obatId;
                         Log::warning('Exception saat bulk sync embedding obat: '.$e->getMessage(), [
                             'obat_id' => $obatId,
                         ]);
+
+                        if ($onItemProgress !== null) {
+                            $onItemProgress([
+                                'index' => $stats['total'],
+                                'obat_id' => $obatId,
+                                'nama' => (string) $obat->nama,
+                                'outcome' => 'failed',
+                            ]);
+                        }
                     }
                 }
 
