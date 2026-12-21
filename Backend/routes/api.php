@@ -167,7 +167,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/{id}', [KategoriController::class, 'destroy'])->name('kategoris.destroy');
     });
 
-    // Stock & Batch Management — STAF ONLY (Admin dilarang mengakses operasional stok)
+    // Stock & Batch Management
     Route::middleware('role:staf')->prefix('batches')->group(function () {
         Route::get('/', [BatchController::class, 'index'])->name('batches.index');
         Route::get('/{id}', [BatchController::class, 'show'])->name('batches.show');
@@ -192,5 +192,5 @@ Route::middleware('auth:sanctum')->group(function () {
         ->name('kasir.transaksi');
 });
 
-// PAYMENT WEBHOOK — Midtrans notification (signature-based, no auth user)
+// PAYMENT WEBHOOK 
 Route::post('/payment/midtrans/callback', [PaymentController::class, 'callback'])->name('payment.midtrans.callback');
