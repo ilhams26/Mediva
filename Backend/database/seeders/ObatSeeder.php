@@ -68,10 +68,9 @@ class ObatSeeder extends Seeder
     public function run(): void
     {
         $katBebas = Kategori::where('nama', 'Obat Bebas')->first()?->id ?? 1;
-        $katTerbatas = Kategori::where('nama', 'Obat Bebas Terbatas')->first()?->id ?? 2;
-        $katKeras = Kategori::where('nama', 'Obat Keras')->first()?->id ?? 3;
-        $katVitamin = Kategori::where('nama', 'Vitamin & Suplemen')->first()?->id ?? 4;
-        $katHerbal = Kategori::where('nama', 'Herbal & Tradisional')->first()?->id ?? 5;
+        $katKeras = Kategori::where('nama', 'Obat Keras')->first()?->id ?? 2;
+        $katVitamin = Kategori::where('nama', 'Vitamin & Suplemen')->first()?->id ?? 3;
+        $katHerbal = Kategori::where('nama', 'Herbal & Tradisional')->first()?->id ?? 4;
 
         $daftarObat = [
             // ── 15 Data Obat Utama ─────────────────────────────────────────────
@@ -90,7 +89,7 @@ class ObatSeeder extends Seeder
                 ],
             ],
             [
-                'kategori_id' => $katTerbatas,
+                'kategori_id' => $katBebas,
                 'nama' => 'Ibuprofen 400 mg',
                 'asset_slug' => 'ibu-profen',
                 'deskripsi' => 'Obat antiinflamasi nonsteroid (OAINS) untuk mengurangi rasa sakit, radang, demam, dismenore, serta nyeri otot atau sendi.',
@@ -252,7 +251,7 @@ class ObatSeeder extends Seeder
                 ],
             ],
             [
-                'kategori_id' => $katTerbatas,
+                'kategori_id' => $katBebas,
                 'nama' => 'CTM (Chlorpheniramine Maleate) 4 mg',
                 'asset_slug' => 'CTM(Chlorpheniramine Maleate)4 mg',
                 'deskripsi' => 'Antihistamin generasi pertama untuk mengatasi reaksi alergi seperti urtikaria, gatal-gatal pada kulit, bersin, dan hidung tersumbat. Menyebabkan kantuk.',
@@ -281,7 +280,7 @@ class ObatSeeder extends Seeder
 
             // ── 20 Data Obat Tambahan (Batch Gambar 1: 5 pertama sudah digenerate) ──
             [
-                'kategori_id' => $katTerbatas,
+                'kategori_id' => $katBebas,
                 'nama' => 'OBH Combi Batuk Berdahak 100 ml',
                 'asset_slug' => 'obh-combi-batuk-berdahak-100ml',
                 'deskripsi' => 'Sirup obat batuk hitam untuk meredakan batuk berdahak dan membantu mengencerkan dahak pada tenggorokan serta gejala flu ringan.',
@@ -346,7 +345,7 @@ class ObatSeeder extends Seeder
                 ],
             ],
             [
-                'kategori_id' => $katTerbatas,
+                'kategori_id' => $katBebas,
                 'nama' => 'Decolgen 4 Tablet',
                 'asset_slug' => 'decolgen-4-tablet',
                 'deskripsi' => 'Obat flu kombinasi paracetamol, phenylpropanolamine, dan chlorpheniramine untuk meredakan demam, sakit kepala, hidung tersumbat, dan bersin.',
@@ -359,7 +358,7 @@ class ObatSeeder extends Seeder
                 ],
             ],
             [
-                'kategori_id' => $katTerbatas,
+                'kategori_id' => $katBebas,
                 'nama' => 'Neozep Forte 4 Tablet',
                 'asset_slug' => 'neozep-forte-4-tablet',
                 'deskripsi' => 'Obat untuk meringankan gejala flu dan pilek seperti demam, sakit kepala, hidung tersumbat, dan bersin-bersin.',
@@ -372,7 +371,7 @@ class ObatSeeder extends Seeder
                 ],
             ],
             [
-                'kategori_id' => $katTerbatas,
+                'kategori_id' => $katBebas,
                 'nama' => 'Woods Peppermint Antitussive 100 ml',
                 'asset_slug' => 'woods-peppermint-antitussive-100ml',
                 'deskripsi' => 'Sirup pereda batuk kering tidak berdahak dengan sensasi peppermint yang membantu menenangkan tenggorokan gatal dan alergi.',
@@ -424,7 +423,7 @@ class ObatSeeder extends Seeder
                 ],
             ],
             [
-                'kategori_id' => $katTerbatas,
+                'kategori_id' => $katBebas,
                 'nama' => 'Antimo 10 Tablet',
                 'asset_slug' => 'antimo',
                 'deskripsi' => 'Obat anti mabuk perjalanan mengandung dimenhydrinate untuk mencegah dan meredakan mual, muntah, dan pusing saat berkendara.',
