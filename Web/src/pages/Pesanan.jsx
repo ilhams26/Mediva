@@ -536,7 +536,7 @@ export default function Pesanan() {
                               <span className="text-[11px] font-semibold text-slate-600">
                                 {formatPaymentMethod(order.metode_pembayaran)}
                               </span>
-                              <StatusBadge status={order.payment_status} />
+                              <StatusBadge status={order.payment_status} className="w-[116px]" />
                             </div>
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5">
