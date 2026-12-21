@@ -21,7 +21,7 @@ class KategoriController extends Controller
         return $this->success(
             $kategoris->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama]),
             'Daftar kategori berhasil diambil.'
-        );
+        )->header('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
     }
 
     /**

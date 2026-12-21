@@ -27,6 +27,10 @@ class RecommendationController extends Controller
 
         $result = $this->recommendationService->getRecommendations($user, $limit, $contextObatId);
 
+        $cacheControl = $user !== null
+            ? 'private, max-age=60'
+            : 'public, max-age=60, stale-while-revalidate=120';
+
         return $this->success([
             'data' => ObatResource::collection($result['items']),
             'meta' => [
@@ -34,6 +38,7 @@ class RecommendationController extends Controller
                 'strategy'     => $result['strategy'],
                 'total'        => $result['items']->count(),
             ],
-        ], 'Rekomendasi produk berhasil diambil.');
+        ], 'Rekomendasi produk berhasil diambil.')
+            ->header('Cache-Control', $cacheControl);
     }
 }

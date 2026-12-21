@@ -1,6 +1,3 @@
-import ExcelJS from "exceljs";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import { MEDIVA_LOGO_BASE64 } from "../assets/logoBase64";
 
 const formatIndoDateTime = (date = new Date()) => {
@@ -54,6 +51,7 @@ export const exportInventoryToExcel = async ({
   }
 
   const isAdmin = roleName.toLowerCase() === "admin";
+  const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Mediva";
   workbook.created = new Date();
@@ -311,7 +309,7 @@ export const exportInventoryToExcel = async ({
 /**
  * Cetak Laporan ke PDF
  */
-export const exportInventoryToPdf = ({
+export const exportInventoryToPdf = async ({
   data = [],
   roleName = "Staf",
   fileName = "Laporan.pdf",
@@ -322,6 +320,10 @@ export const exportInventoryToPdf = ({
   }
 
   const isAdmin = roleName.toLowerCase() === "admin";
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+  ]);
   const doc = new jsPDF("p", "mm", "a4");
 
   try {

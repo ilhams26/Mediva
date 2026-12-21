@@ -105,7 +105,8 @@ class ObatController extends Controller
                 'per_page' => $obats->perPage(),
                 'total' => $obats->total(),
             ],
-        ], 'Katalog obat berhasil diambil.');
+        ], 'Katalog obat berhasil diambil.')
+            ->header('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     }
 
     /**
@@ -119,7 +120,8 @@ class ObatController extends Controller
             return $this->notFound('Obat tidak ditemukan.');
         }
 
-        return $this->success(new ObatResource($obat), 'Detail obat berhasil diambil.');
+        return $this->success(new ObatResource($obat), 'Detail obat berhasil diambil.')
+            ->header('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     }
 
     /**

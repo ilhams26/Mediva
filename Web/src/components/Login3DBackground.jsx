@@ -25,7 +25,10 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
     } catch {
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0xcfe6fb, 11, 34);
@@ -59,9 +62,15 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       [0x1565c0, 0x90caf9],
     ];
 
+    const isLowSpec =
+      window.innerWidth < 640 ||
+      (typeof navigator !== 'undefined' &&
+        typeof navigator.hardwareConcurrency === 'number' &&
+        navigator.hardwareConcurrency <= 4);
+
     const sharedPairMaterials = pairs.map(([c1, c2]) => [
-      new THREE.MeshPhysicalMaterial({ color: c1, roughness: 0.25, clearcoat: 1 }),
-      new THREE.MeshPhysicalMaterial({ color: c2, roughness: 0.25, clearcoat: 1 }),
+      new THREE.MeshStandardMaterial({ color: c1, roughness: 0.3, metalness: 0.05 }),
+      new THREE.MeshStandardMaterial({ color: c2, roughness: 0.3, metalness: 0.05 }),
     ]);
 
     function capsule(m1, m2) {
@@ -79,7 +88,8 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
     }
 
     const caps = [];
-    for (let i = 0; i < 24; i++) {
+    const capsuleCount = isLowSpec ? 10 : 18;
+    for (let i = 0; i < capsuleCount; i++) {
       const [m1, m2] = sharedPairMaterials[i % sharedPairMaterials.length];
       const c = capsule(m1, m2);
       const s = 0.5 + Math.random() * 0.8;
@@ -101,7 +111,7 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
     }
 
     /* ---------- Partikel Bintang ---------- */
-    const N = 240;
+    const N = isLowSpec ? 80 : 160;
     const pos = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 24;
@@ -344,12 +354,10 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
     layout();
 
     let animId;
+    let isDisposed = false;
     let t = 0;
 
-    function loop() {
-      animId = requestAnimationFrame(loop);
-      t += 0.016;
-
+    function renderFrame() {
       const currentLookDown = stateRef.current.lookDown;
       const currentEyesClosed = stateRef.current.eyesClosed;
 
@@ -394,20 +402,58 @@ export function Login3DBackground({ stageRef, lookDown = 0, eyesClosed = false }
       renderer.render(scene, camera);
     }
 
-    loop();
+    function loop() {
+      if (isDisposed || document.hidden) {
+        animId = undefined;
+        return;
+      }
+      animId = requestAnimationFrame(loop);
+      t += 0.016;
+      renderFrame();
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (animId !== undefined) {
+          cancelAnimationFrame(animId);
+          animId = undefined;
+        }
+      } else if (!prefersReducedMotion && animId === undefined && !isDisposed) {
+        loop();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    if (prefersReducedMotion) {
+      renderFrame();
+    } else {
+      loop();
+    }
 
     return () => {
-      cancelAnimationFrame(animId);
+      isDisposed = true;
+      if (animId !== undefined) {
+        cancelAnimationFrame(animId);
+      }
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('resize', layout);
       window.removeEventListener('pointermove', handlePointerMove);
+      const disposedGeometries = new Set();
+      const disposedMaterials = new Set();
       scene.traverse((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
+        if (obj.geometry && !disposedGeometries.has(obj.geometry)) {
+          disposedGeometries.add(obj.geometry);
+          obj.geometry.dispose();
+        }
         if (obj.material) {
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => m.dispose());
-          } else {
-            obj.material.dispose();
-          }
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (!disposedMaterials.has(m)) {
+              disposedMaterials.add(m);
+              m.dispose();
+            }
+          });
         }
       });
       starTex.dispose();
