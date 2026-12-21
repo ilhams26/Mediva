@@ -15,7 +15,6 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             KategoriSeeder::class,
             ObatSeeder::class,
-            ResepSeeder::class,
         ]);
     }
 }

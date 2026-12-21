@@ -81,13 +81,15 @@ const statusConfig = {
   },
 };
 
-export function StatusBadge({ status }) {
+export function StatusBadge({ status, className = '' }) {
   const key = typeof status === 'string' ? status.trim().toLowerCase() : '';
   const config = statusConfig[key];
 
   if (!config) {
     return (
-      <span className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-700">
+      <span
+        className={`inline-flex items-center justify-center whitespace-nowrap rounded-full bg-slate-200 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-700 ${className}`}
+      >
         {status || 'TIDAK DIKETAHUI'}
       </span>
     );
@@ -95,7 +97,7 @@ export function StatusBadge({ status }) {
 
   return (
     <span
-      className={`inline-flex min-w-[82px] items-center justify-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wide ${config.classes}`}
+      className={`inline-flex min-w-[82px] items-center justify-center whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wide ${config.classes} ${className}`}
     >
       {config.label}
     </span>
