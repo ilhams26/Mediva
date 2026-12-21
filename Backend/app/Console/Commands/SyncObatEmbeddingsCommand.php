@@ -70,7 +70,17 @@ class SyncObatEmbeddingsCommand extends Command
                 $this->line(
                     "  [Chunk #{$progress['chunks_processed']}] Diperiksa: {$progress['total']} | {$actionText} | Dilewati: {$progress['skipped']} | Gagal: {$progress['failed']}"
                 );
-            }
+            },
+            $dryRun
+                ? null
+                : function (array $item): void {
+                    $label = match ($item['outcome']) {
+                        'synced' => '<info>OK</info>',
+                        'skipped' => '<comment>SKIP</comment>',
+                        default => '<error>GAGAL</error>',
+                    };
+                    $this->line("  [{$item['index']}] #{$item['obat_id']} {$item['nama']} -> {$label}");
+                }
         );
 
         $this->newLine();
